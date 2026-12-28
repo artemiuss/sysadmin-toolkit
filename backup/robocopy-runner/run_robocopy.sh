@@ -1,6 +1,12 @@
 #!/usr/bin/env bash
 # Run a trusted list of one robocopy.exe invocation per line under WSL.
 set -euo pipefail
+if [[ $# == 2 && "$1" == --preview ]]; then
+    [[ -f "$2" ]] || exit 2
+    echo 'Job preview only. No commands executed.'
+    cat -- "$2"
+    exit 0
+fi
 if [[ $# != 1 || ! -f "$1" ]]; then echo 'Usage: run_robocopy.sh JOB.cmd' >&2; exit 2; fi
 dir=$(cd -- "$(dirname -- "$0")" && pwd)
 job=$(basename -- "$1" .cmd)

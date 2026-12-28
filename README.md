@@ -1,6 +1,6 @@
 # Sysadmin toolkit
 
-[![Checks](https://github.com/artemiuss/sysadmin-toolkit/actions/workflows/checks.yml/badge.svg)](https://github.com/artemiuss/sysadmin-toolkit/actions/workflows/checks.yml) · [Latest release](https://github.com/artemiuss/sysadmin-toolkit/releases/latest)
+[![Checks](https://github.com/artemiuss/sysadmin-toolkit/actions/workflows/checks.yml/badge.svg)](https://github.com/artemiuss/sysadmin-toolkit/actions/workflows/checks.yml) · [![Release](https://img.shields.io/github/v/release/artemiuss/sysadmin-toolkit)](https://github.com/artemiuss/sysadmin-toolkit/releases/latest) [![License](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
 Small tools for Windows, WSL2 and backups. Each directory contains a standalone utility and its own usage notes. Start with the preview commands, especially when working with storage.
 
@@ -23,8 +23,24 @@ First review caches inside Ubuntu. Apply only the desired categories. Close your
 
 If Docker layers and agent worktrees keep growing the disk, [WSL physical disk automount](https://github.com/artemiuss/wsl-physical-disk-automount) can keep those paths on a separate ext4 drive. That reduces the need to interrupt agents for offline compaction.
 
+### One maintenance command
+
+Run from a Windows copy of the project, outside the WSL session. Start with a preview.
+
+```powershell
+.\wsl\Invoke-WslMaintenance.ps1 -Distro Ubuntu
+.\wsl\Invoke-WslMaintenance.ps1 -Distro Ubuntu -Apply
+.\wsl\Invoke-WslMaintenance.ps1 -Distro Ubuntu -Apply -Compact
+```
+
+Choose one command per run. The first reports selected cache bytes, running distributions and the target distro's processes. The second asks before clearing user caches. The third also requests a separate confirmation before stopping **all** WSL distros and compacting the specified disk. Use elevated Windows PowerShell for compaction. Review other distros and save all work first. The preview can start the selected distro.
+
 ## Checks
 
 From the repository root run `.\tests\check.ps1` in Windows PowerShell 5.1 for parsing and mock disk tests. Run `bash tests/check.sh` as an ordinary Ubuntu user for cleanup tests in a temporary home and simulated Robocopy exit codes.
 
+CI also runs Pester 5, ShellCheck and a [7-Zip recovery exercise](backup/windows-profile-backup/). The exercise uses disposable files. It does not take a VSS snapshot.
+
 [Profile backup roadmap](backup/windows-profile-backup/TODO.md) · [MIT license](LICENSE)
+
+[Changelog](CHANGELOG.md) · [Roadmap](ROADMAP.md)

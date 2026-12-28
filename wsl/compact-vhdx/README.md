@@ -10,3 +10,9 @@ wsl.exe --list --verbose
 ```
 
 Choose one method. OptimizeVhd requires the Hyper-V PowerShell module. Both methods look for `ext4.vhdx` in the selected distribution's registered base directory and ask for confirmation. The two legacy scripts forward to the corresponding method. Check the native output and the before/after sizes. Reclaimed space varies.
+
+## Verification
+
+Use `.\Compact-WslDisk.ps1 -Status` for the current file length. This leaves running sessions alone.
+
+![Current Ubuntu disk size in Windows](../../docs/images/compact.png)

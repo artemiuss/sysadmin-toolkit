@@ -29,3 +29,11 @@ A log beside the script records progress and errors. A mutex prevents concurrent
 3. Close affected applications before copying the selected files back. Keep the existing files until you have verified the restored versions.
 
 This is a file backup. Windows permissions, application state and a bootable system image require separate recovery planning. See [TODO](TODO.md).
+
+## Verification
+
+Run `.\Test-ProfileRestore.ps1` to create a disposable folder, compress it with 7-Zip, verify rotation and exclusions, extract a Unicode filename and compare SHA-256 digests. It removes its fixture directory afterward. This checks file recovery independently of VSS.
+
+For a directory backup without a snapshot, specify `-SourceDirectory` and a separate `-Destination`. Keep files stable while the archive is created. Use a dedicated output folder for every source to keep rotation separate. A custom `-Exclude '*.tmp','*.cache'` applies to both modes. Use `-NoPopup` for unattended error handling.
+
+![Disposable Windows archive restore test](../../docs/images/profile.png)

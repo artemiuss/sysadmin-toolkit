@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="640" viewBox="0 0 1280 640">
+<rect width="1280" height="640" fill="#0e1826"/><g transform="translate(978 306)" color="#94b7ff" stroke="currentColor"><g fill="none" stroke-opacity=".15"><circle r="307"/><circle r="267"/><circle r="227"/></g><rect x="-163" y="-112" width="326" height="235" rx="19" fill="#192d4e" stroke-width="6"/><path d="M-163 -58H163" stroke-width="5"/><g fill="currentColor" stroke="none"><circle cx="-133" cy="-85" r="6"/><circle cx="-111" cy="-85" r="6"/><circle cx="-89" cy="-85" r="6"/></g><path d="M-108 -9l45 39 -45 39M-32 70H65" fill="none" stroke-width="12" stroke-linecap="round" stroke-linejoin="round"/><circle cx="130" cy="115" r="62" stroke-width="6" fill="#101f34"/><path d="M101 116l19 19 40 -46" stroke-width="10" fill="none" stroke-linecap="round"/></g>
+<g font-family="Lato, sans-serif"><text x="85" y="104" fill="#94b7ff" font-size="25" font-weight="bold" letter-spacing="4">WINDOWS  /  LINUX</text>
+<text x="80" y="243" fill="#f7faff" font-weight="900" font-size="92">Sysadmin<tspan x="80" dy="96">toolkit</tspan></text>
+<text x="85" y="423" fill="#c4d0e3" font-size="35">Preview changes, reclaim space<tspan x="85" dy="46">and verify backups.</tspan></text>
+<text x="85" y="559" font-size="23" font-family="Hack,monospace" fill="#94b7ff">github.com/artemiuss</text></g></svg>

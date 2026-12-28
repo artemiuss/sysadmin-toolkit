@@ -3,7 +3,10 @@
 param(
     [string]$Destination,
     [ValidateRange(1,365)][int]$Keep = 3,
-    [switch]$Encrypt
+    [switch]$Encrypt,
+    [string]$SourceDirectory,
+    [string[]]$Exclude = @(),
+    [switch]$NoPopup
 )
 
 $ErrorActionPreference = 'Stop'
@@ -65,6 +68,19 @@ try {
     )
 
     $source = $env:USERPROFILE
+    if ($SourceDirectory) {
+        if (!$Destination) { throw 'Specify a dedicated destination for a directory backup.' }
+        $item = Get-Item -LiteralPath $SourceDirectory
+        if (!$item.PSIsContainer) { throw 'Expected a source directory.' }
+        $source = $item.FullName.TrimEnd('\')
+        if ($source.Length -lt 3) { throw 'Select a directory below the drive root.' }
+    }
+    foreach ($pattern in $Exclude) {
+        if (!$pattern -or $pattern -match '["\r\n]') { throw 'Invalid exclusion.' }
+    }
+    if ($SourceDirectory -and ($env:TEMP -eq $source -or $env:TEMP.StartsWith("$source\", [StringComparison]::OrdinalIgnoreCase))) {
+        throw 'Choose a source that does not contain the temporary archive directory.'
+    }
     $oneDrive = $env:OneDrive
     $useOneDrive = -not $Destination
     if ($useOneDrive) {
@@ -81,43 +97,45 @@ try {
     $sevenZip = Join-Path $env:ProgramFiles '7-Zip\7z.exe'
     if (-not (Test-Path -LiteralPath $sevenZip)) { throw 'Install 7-Zip in Program Files.' }
     if (-not $PSCmdlet.ShouldProcess($backupFolder, "Back up $source and keep $Keep archives")) { return }
-    if (-not $isAdministrator) { throw 'Run Windows PowerShell as administrator.' }
+    if (!$SourceDirectory) {
+        if (-not $isAdministrator) { throw 'Run Windows PowerShell as administrator.' }
 
-    # Remove all VSS snapshots previously tracked by this script.
-    if (Test-Path $shadowMarker) {
-        if (-not $isAdministrator) {
-            throw 'Administrator rights are required to remove stale VSS snapshots.'
-        }
+        # Remove all VSS snapshots previously tracked by this script.
+        if (Test-Path $shadowMarker) {
+            if (-not $isAdministrator) {
+                throw 'Administrator rights are required to remove stale VSS snapshots.'
+            }
 
-        $staleShadowIds = @(
-            Get-Content $shadowMarker -ErrorAction SilentlyContinue |
-                ForEach-Object { $_.Trim() } |
-                Where-Object { $_ -match '^\{[0-9a-f-]{36}\}$' } |
-                Select-Object -Unique
-        )
-        $failedShadowIds = @()
+            $staleShadowIds = @(
+                Get-Content $shadowMarker -ErrorAction SilentlyContinue |
+                    ForEach-Object { $_.Trim() } |
+                    Where-Object { $_ -match '^\{[0-9a-f-]{36}\}$' } |
+                    Select-Object -Unique
+            )
+            $failedShadowIds = @()
 
-        foreach ($staleShadowId in $staleShadowIds) {
-            $staleShadow = Get-WmiObject Win32_ShadowCopy -Filter "ID='$staleShadowId'" -ErrorAction SilentlyContinue
-            if ($staleShadow) {
-                $deleteResult = $staleShadow.Delete()
-                $deleteCode = Get-WmiReturnCode $deleteResult
-                if ($deleteCode -eq 0) {
-                    Write-Log "Removed stale VSS snapshot: $staleShadowId"
-                }
-                else {
-                    $failedShadowIds += $staleShadowId
-                    Write-Log "WARNING: Failed to remove stale VSS snapshot $staleShadowId; code=$deleteCode."
+            foreach ($staleShadowId in $staleShadowIds) {
+                $staleShadow = Get-WmiObject Win32_ShadowCopy -Filter "ID='$staleShadowId'" -ErrorAction SilentlyContinue
+                if ($staleShadow) {
+                    $deleteResult = $staleShadow.Delete()
+                    $deleteCode = Get-WmiReturnCode $deleteResult
+                    if ($deleteCode -eq 0) {
+                        Write-Log "Removed stale VSS snapshot: $staleShadowId"
+                    }
+                    else {
+                        $failedShadowIds += $staleShadowId
+                        Write-Log "WARNING: Failed to remove stale VSS snapshot $staleShadowId; code=$deleteCode."
+                    }
                 }
             }
-        }
 
-        if ($failedShadowIds.Count -gt 0) {
-            [IO.File]::WriteAllLines($shadowMarker, [string[]]$failedShadowIds)
-            throw 'One or more stale VSS snapshots could not be removed.'
-        }
+            if ($failedShadowIds.Count -gt 0) {
+                [IO.File]::WriteAllLines($shadowMarker, [string[]]$failedShadowIds)
+                throw 'One or more stale VSS snapshots could not be removed.'
+            }
 
-        Remove-Item $shadowMarker -Force -ErrorAction SilentlyContinue
+            Remove-Item $shadowMarker -Force -ErrorAction SilentlyContinue
+        }
     }
 
     $extension = if ($Encrypt) { '7z' } else { 'zip' }
@@ -129,23 +147,28 @@ try {
     New-Item -ItemType Directory -Path $backupFolder -Force | Out-Null
     Write-Log "Starting: $finalArchive"
 
-    Write-Log 'Creating VSS snapshot...'
-    $sourceVolume = [IO.Path]::GetPathRoot($source)
-    $shadowClass = [WmiClass]'root\cimv2:Win32_ShadowCopy'
-    $shadowResult = $shadowClass.Create($sourceVolume, 'ClientAccessible')
-    if ($shadowResult.ReturnValue -ne 0) {
-        throw "Failed to create VSS snapshot; code=$($shadowResult.ReturnValue)."
-    }
+    if ($SourceDirectory) {
+        $snapshotSource = $source
+        Write-Log 'Directory backup without VSS. Keep source files unchanged.'
+    } else {
+        Write-Log 'Creating VSS snapshot...'
+        $sourceVolume = [IO.Path]::GetPathRoot($source)
+        $shadowClass = [WmiClass]'root\cimv2:Win32_ShadowCopy'
+        $shadowResult = $shadowClass.Create($sourceVolume, 'ClientAccessible')
+        if ($shadowResult.ReturnValue -ne 0) {
+            throw "Failed to create VSS snapshot; code=$($shadowResult.ReturnValue)."
+        }
 
-    [IO.File]::AppendAllText($shadowMarker, $shadowResult.ShadowID + [Environment]::NewLine)
-    $shadow = Get-WmiObject Win32_ShadowCopy -Filter "ID='$($shadowResult.ShadowID)'"
-    if (-not $shadow) {
-        throw 'The VSS snapshot was created but could not be opened.'
-    }
+        [IO.File]::AppendAllText($shadowMarker, $shadowResult.ShadowID + [Environment]::NewLine)
+        $shadow = Get-WmiObject Win32_ShadowCopy -Filter "ID='$($shadowResult.ShadowID)'"
+        if (-not $shadow) {
+            throw 'The VSS snapshot was created but could not be opened.'
+        }
 
-    $relativeSource = $source.Substring($sourceVolume.Length).TrimStart('\')
-    $snapshotSource = $shadow.DeviceObject.TrimEnd('\') + '\' + $relativeSource
-    Write-Log 'VSS snapshot created.'
+        $relativeSource = $source.Substring($sourceVolume.Length).TrimStart('\')
+        $snapshotSource = $shadow.DeviceObject.TrimEnd('\') + '\' + $relativeSource
+        Write-Log 'VSS snapshot created.'
+    }
 
     $sevenZipArguments = @(
         'a'
@@ -162,7 +185,6 @@ try {
 
         '-xr!AppData\Local\Temp\*'
         '-xr!AppData\Local\Microsoft\WindowsApps\*'
-        '-xr!AppData\Local\DBeaver\configuration\org.eclipse.core.runtime\.manager\*'
         '-xr!LOCK'
         '-xr!*.lock'
         '-xr!SingletonLock'
@@ -170,7 +192,8 @@ try {
         '-xr!SingletonSocket'
     )
 
-    if ($oneDrive) {
+    foreach ($pattern in $Exclude) { $sevenZipArguments += "-xr!$pattern" }
+    if ($oneDrive -and !$SourceDirectory) {
         $sevenZipArguments += "-xr!$(Split-Path $oneDrive -Leaf)\*"
     }
     if ($Encrypt) {
@@ -285,7 +308,7 @@ try {
 catch {
     $originalError = $_
     $errorMessage = $originalError.Exception.Message
-    if ($WhatIfPreference) { throw $originalError }
+    if ($WhatIfPreference -or $NoPopup) { throw $originalError }
     Write-Log "ERROR: $errorMessage"
 
     # Show a notification only when the backup fails.

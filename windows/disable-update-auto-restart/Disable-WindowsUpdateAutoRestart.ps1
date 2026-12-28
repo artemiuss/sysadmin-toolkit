@@ -1,5 +1,4 @@
 #Requires -Version 5.1
-#Requires -RunAsAdministrator
 
 <#
 Prevents scheduled Windows Update auto-restarts while a user is signed in.
@@ -8,7 +7,7 @@ Does not cancel a pending or user-scheduled restart, or override managed deadlin
 Run with -Restore to restore the three original policy values.
 #>
 [CmdletBinding()]
-param([switch]$Restore)
+param([switch]$Restore, [switch]$Status)
 
 $ErrorActionPreference = 'Stop'
 $registryPath = 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate\AU'
@@ -17,6 +16,18 @@ $policies = [ordered]@{
     NoAutoUpdate = 0
     AUOptions = 4
     NoAutoRebootWithLoggedOnUsers = 1
+}
+
+if ($Status) {
+    $current = Get-ItemProperty -LiteralPath $registryPath -ErrorAction SilentlyContinue
+    foreach ($key in $policies.Keys) {
+        [pscustomobject]@{ Policy=$key; Current=$current.$key; Proposed=$policies[$key] }
+    }
+    return
+}
+$identity = [Security.Principal.WindowsIdentity]::GetCurrent()
+if (-not ([Security.Principal.WindowsPrincipal]$identity).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
+    throw 'Run elevated to change Windows Update policy.'
 }
 
 function Read-Backup {

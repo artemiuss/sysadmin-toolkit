@@ -8,3 +8,9 @@ Configure an rclone remote separately. Use a dedicated destination directory. Re
 ```
 
 The default passes `--dry-run`. With `-Apply`, sync can delete destination-only files after confirmation. Keep independent versioned backups. Log files and selected Drive sync folders are excluded.
+
+## Verification
+
+Use `-WhatIf` to review the destination and exclusions offline. The regular dry run contacts the remote.
+
+![An offline rclone plan](../../docs/images/sync.png)

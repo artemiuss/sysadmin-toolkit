@@ -5,6 +5,7 @@ temp=$(mktemp -d /tmp/toolkit-tests.XXXXXXXX)
 trap 'rm -rf -- "$temp"' EXIT
 cp "$root/backup/robocopy-runner/run_robocopy.sh" "$temp/"
 cd "$temp"
+# shellcheck disable=SC2016
 printf '#!/bin/sh\nexit "$MOCK_STATUS"\n' > powershell.exe
 chmod +x powershell.exe
 export PATH="$temp:$PATH"

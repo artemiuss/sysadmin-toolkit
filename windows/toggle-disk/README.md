@@ -9,3 +9,9 @@ Get-Disk | Format-List Number,FriendlyName,UniqueId,IsBoot,IsSystem,IsOffline
 ```
 
 Disable takes the disk offline. Enable brings it back online. The script requires exactly one match and refuses boot and system disks.
+
+## Verification
+
+Run `.\toggle-hdd-by-uniqueid.ps1 -List | Format-Table` to see disk state and capacity without printing serial numbers.
+
+![Disk states and capacities](../../docs/images/disk.png)

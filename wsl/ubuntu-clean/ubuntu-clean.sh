@@ -31,12 +31,17 @@ home=$(realpath -e "$HOME")
 run() {
     if $apply; then "$@"; else printf 'Would run: '; printf '%q ' "$@"; printf '\n'; fi
 }
+estimated=0
 remove_path() {
-    local path=$1
+    local path=$1 bytes
     if [[ -e "$path" || -L "$path" ]]; then
         if [[ "$(realpath -e "$(dirname "$path")")" != "$(dirname "$path")" ]]; then
             echo "Refusing to clean through a directory symlink: $path" >&2
             return 1
+        fi
+        if ! $apply; then
+            bytes=$(du -sx -B1 -- "$path" | cut -f1)
+            estimated=$((estimated + bytes))
         fi
         run rm -rf -- "$path"
     fi
@@ -81,5 +86,6 @@ fi
 if $apply; then
     df -hT /
 else
+    printf 'Selected paths: %d bytes on disk (excludes package tools and system jobs).\n' "$estimated"
     echo 'Preview complete. No files were removed.'
 fi
