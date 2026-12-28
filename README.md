@@ -1,5 +1,7 @@
 # Sysadmin toolkit
 
+[![Checks](https://github.com/artemiuss/sysadmin-toolkit/actions/workflows/checks.yml/badge.svg)](https://github.com/artemiuss/sysadmin-toolkit/actions/workflows/checks.yml) · [Latest release](https://github.com/artemiuss/sysadmin-toolkit/releases/latest)
+
 Small tools for Windows, WSL2 and backups. Each directory contains a standalone utility and its own usage notes. Start with the preview commands, especially when working with storage.
 
 | Task | Tool | First step |
@@ -17,8 +19,12 @@ Small tools for Windows, WSL2 and backups. Each directory contains a standalone 
 
 First review caches inside Ubuntu. Apply only the desired categories. Close your Linux workloads and save all work. Then use the compaction tool from a separate Windows PowerShell window. It shuts down **all** WSL distributions before touching the selected virtual disk.
 
+![Dry run of Ubuntu cache cleanup in a temporary home directory](docs/images/cleanup.png)
+
+If Docker layers and agent worktrees keep growing the disk, [WSL physical disk automount](https://github.com/artemiuss/wsl-physical-disk-automount) can keep those paths on a separate ext4 drive. That reduces the need to interrupt agents for offline compaction.
+
 ## Checks
 
-From the repository root run `.\tests\check.ps1` in Windows PowerShell 5.1 for parsing and mock disk tests. Run `bash tests/check.sh` as an ordinary Ubuntu user for a disposable cleanup preview and simulated Robocopy exit codes.
+From the repository root run `.\tests\check.ps1` in Windows PowerShell 5.1 for parsing and mock disk tests. Run `bash tests/check.sh` as an ordinary Ubuntu user for cleanup tests in a temporary home and simulated Robocopy exit codes.
 
 [Profile backup roadmap](backup/windows-profile-backup/TODO.md) · [MIT license](LICENSE)

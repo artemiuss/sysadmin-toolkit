@@ -16,4 +16,29 @@ done
 mkdir -p .cache/pip
 HOME="$temp" bash "$root/wsl/ubuntu-clean/ubuntu-clean.sh" --dry-run --caches | grep 'Would run: rm'
 test -d .cache/pip
+clean="$root/wsl/ubuntu-clean/ubuntu-clean.sh"
+# Keep user caches and tooling isolated even if the runner has uv installed.
+printf '#!/bin/sh\nexit 0\n' > uv
+chmod +x uv
+touch .cache/pip/fixture keep
+if HOME="$temp" bash "$clean" --dry-run --apply; then exit 1; fi
+test -f .cache/pip/fixture
+HOME="$temp" bash "$clean" --apply --caches
+test ! -d .cache/pip
+test -f keep
+
+mkdir -p sentinel/pip
+rmdir .cache
+ln -s sentinel .cache
+if HOME="$temp" bash "$clean" --apply --caches; then exit 1; fi
+test -d sentinel/pip
+
+mkdir -p .local/share/claude/versions .local/bin
+touch .local/share/claude/versions/{current,old}
+HOME="$temp" bash "$clean" --apply --tools
+test -f .local/share/claude/versions/old
+ln -s ../share/claude/versions/current .local/bin/claude
+HOME="$temp" bash "$clean" --apply --tools
+test -f .local/share/claude/versions/current
+test ! -e .local/share/claude/versions/old
 echo 'Shell checks passed'

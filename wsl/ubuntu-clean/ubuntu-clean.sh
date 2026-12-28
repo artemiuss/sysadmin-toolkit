@@ -3,11 +3,18 @@ set -euo pipefail
 usage() {
     echo 'Usage: ubuntu-clean.sh [--dry-run|--apply] [--caches] [--tools] [--system] [--all]'
 }
+mode=preview
 apply=false caches=false tools=false system=false
 for option in "$@"; do
     case "$option" in
-        --dry-run) apply=false ;;
-        --apply) apply=true ;;
+        --dry-run|--apply)
+            if [[ "$mode" != preview && "$mode" != "$option" ]]; then
+                echo 'Choose either --dry-run or --apply.' >&2
+                exit 2
+            fi
+            mode=$option
+            if [[ "$mode" == --apply ]]; then apply=true; fi
+            ;;
         --caches) caches=true ;;
         --tools) tools=true ;;
         --system) system=true ;;
@@ -27,7 +34,10 @@ run() {
 remove_path() {
     local path=$1
     if [[ -e "$path" || -L "$path" ]]; then
-        [[ "$(realpath -e "$(dirname "$path")")/" == "$home/"* ]] || return 1
+        if [[ "$(realpath -e "$(dirname "$path")")" != "$(dirname "$path")" ]]; then
+            echo "Refusing to clean through a directory symlink: $path" >&2
+            return 1
+        fi
         run rm -rf -- "$path"
     fi
 }
@@ -68,4 +78,8 @@ if $system; then
     fi
     run sudo journalctl --vacuum-size=100M
 fi
-if $apply; then df -hT /; fi
+if $apply; then
+    df -hT /
+else
+    echo 'Preview complete. No files were removed.'
+fi
