@@ -1,0 +1,12 @@
+# Compact a WSL2 virtual disk
+
+Use Windows PowerShell outside WSL. Back up the distribution first. Close Docker Desktop and anything that can restart WSL. Compaction stops **every** WSL distribution. Run the actual operation elevated.
+
+```powershell
+wsl.exe --list --verbose
+.\Compact-WslDisk.ps1 -Distro Ubuntu -WhatIf
+.\Compact-WslDisk.ps1 -Distro Ubuntu -Method DiskPart
+.\Compact-WslDisk.ps1 -Distro Ubuntu -Method OptimizeVhd
+```
+
+Choose one method. OptimizeVhd requires the Hyper-V PowerShell module. Both methods look for `ext4.vhdx` in the selected distribution's registered base directory and ask for confirmation. The two legacy scripts forward to the corresponding method. Check the native output and the before/after sizes. Reclaimed space varies.
