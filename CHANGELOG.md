@@ -6,7 +6,7 @@
 - Check elevation before any cleanup when `Invoke-WslMaintenance -Apply -Compact` runs. An unelevated run used to clear caches and only then report "Administrator required".
 - Show `wsl.exe` and DiskPart output while a disk is compacted, including the DiskPart error text when it fails. Only the result object goes to the pipeline.
 - Fail the restore drill and its report verification when hidden and read-only attributes, the 2001 timestamp or the empty folder are not restored.
-- Keep Ubuntu cleanup running when `~/.cache` or `~/.vscode-server` is a symlink. The path is skipped with a warning. A missing `/var/cache/apt/archives` no longer stops `--system` before the summary, and a missing uv cache is no longer counted as an item.
+- Keep Ubuntu cleanup running when `~/.cache` or `~/.vscode-server` is a symlink. The path is skipped with a warning, and `uv cache clean` does not run when the uv cache is a symlink or sits behind one. A missing `/var/cache/apt/archives` no longer stops `--system` before the summary, and a missing uv cache is no longer counted as an item.
 - Delete the harness report after a passing drill from the menu instead of leaving one in `%TEMP%` on every run. A failed run keeps it.
 - Check out `.cmd` files with CRLF line endings, so cmd.exe finds their labels.
 - Upload the VSS drill report from CI. Make the menu preview test check the `deps` and `robocopy` entries, which it skipped.

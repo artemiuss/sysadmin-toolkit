@@ -70,11 +70,15 @@ count_bytes() {
     estimate[$target_fs]=$(( ${estimate[$target_fs]} + $1 ))
 }
 removed=0
+# True when a parent directory of the path is a symlink.
+behind_symlink() {
+    [[ "$(realpath -e "$(dirname "$1")")" != "$(dirname "$1")" ]]
+}
 remove_path() {
     local path=$1 bytes
     if [[ -e "$path" || -L "$path" ]]; then
         # Never follow a symlinked parent out of the home directory; skip it and keep going.
-        if [[ "$(realpath -e "$(dirname "$path")")" != "$(dirname "$path")" ]]; then
+        if behind_symlink "$path"; then
             echo "Skipping $path: a parent directory is a symlink." >&2
             return 0
         fi
@@ -97,7 +101,14 @@ if $caches; then
     if command -v uv >/dev/null; then
         cache=$(uv cache dir 2>/dev/null || true)
         bytes=0
-        if [[ -n "$cache" && -d "$cache" ]]; then bytes=$(size_of "$cache"); fi
+        if [[ -n "$cache" && -d "$cache" ]]; then
+            # uv cleans the directory it reports, wherever a symlink leads. Apply the rule of remove_path.
+            if behind_symlink "$cache" || [[ -L "$cache" ]]; then
+                echo "Skipping the uv cache $cache: it or a parent directory is a symlink." >&2
+            else
+                bytes=$(size_of "$cache")
+            fi
+        fi
         bytes=${bytes:-0}
         # A missing cache is not an item to clean.
         if (( bytes > 0 )); then

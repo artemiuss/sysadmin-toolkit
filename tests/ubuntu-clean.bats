@@ -146,6 +146,29 @@ EOF
     [[ "$output" == *'Space summary (applied)'* ]]
 }
 
+@test 'never cleans a uv cache behind a symlink' {
+    mkdir -p "$HOME/sentinel/uv"
+    head -c 70000 /dev/zero > "$HOME/sentinel/uv/archive"
+    ln -s sentinel "$HOME/.cache"
+    for mode in --dry-run --apply; do
+        run bash "$clean" "$mode" --caches
+        [ "$status" -eq 0 ]
+        [[ "$output" == *"Skipping the uv cache $HOME/.cache/uv: it or a parent directory is a symlink."* ]]
+        [[ "$output" != *'uv cache clean'* ]]
+        [ ! -e "$work/calls" ]
+        [ -f "$HOME/sentinel/uv/archive" ]
+    done
+    # The cache directory itself is a symlink.
+    rm "$HOME/.cache"
+    mkdir "$HOME/.cache"
+    ln -s ../sentinel/uv "$HOME/.cache/uv"
+    run bash "$clean" --apply --caches
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"Skipping the uv cache $HOME/.cache/uv"* ]]
+    [ ! -e "$work/calls" ]
+    [ -f "$HOME/sentinel/uv/archive" ]
+}
+
 @test 'does not count an empty uv cache' {
     mkdir -p "$HOME/.cache/pip"
     head -c 30000 /dev/zero > "$HOME/.cache/pip/wheel"
