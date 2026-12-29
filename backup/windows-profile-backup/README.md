@@ -47,7 +47,7 @@ For a directory backup without a snapshot, specify `-SourceDirectory` and a sepa
 - Hidden and read-only attributes and a timestamp from 2001.
 - A mailbox file held open without sharing, plus files that the backup must exclude.
 
-A direct backup must fail on the locked file. The unchanged profile mode then archives the folder from a snapshot. The drill extracts the archive into an empty folder and compares every file by path, size and SHA-256. It lists shadow copies before and after and deletes only the snapshot it created. It refuses to start when less than 1 GiB of shadow storage is free, because a new snapshot could purge restore points.
+A direct backup must fail on the locked file. The unchanged profile mode then archives the folder from a snapshot. The drill extracts the archive into an empty folder and compares every file by path, size and SHA-256. It lists shadow copies before and after and deletes only the snapshot it created. After the control backup and before the snapshot, it stops when the volume's shadow storage has a size limit and less than 1 GiB of it is free, because a new snapshot could purge restore points. The check is skipped when the volume has no shadow storage entry yet, the limit is unbounded or the lookup fails. The report records what it found under `ShadowStorage`.
 
 Run the drill in elevated Windows PowerShell 5.1. Verify the report afterward in a normal window.
 

@@ -10,7 +10,7 @@ Small tools for Windows, WSL2 and backups. Each directory contains a standalone 
 | Free space inside Ubuntu | [Ubuntu cleanup](wsl/ubuntu-clean/) | `bash ubuntu-clean.sh --dry-run --all` |
 | Reclaim space on the Windows host | [Compact a WSL disk](wsl/compact-vhdx/) | `.\Compact-WslDisk.ps1 -WhatIf` |
 | Archive a Windows profile using VSS | [Profile backup](backup/windows-profile-backup/) | `.\simple-profile-backup.ps1 -Destination E:\Backups\Profile -WhatIf` |
-| Prove that a VSS backup restores | [Restore drill](backup/windows-profile-backup/#restore-drill) | `.\Test-VssRestoreDrill.ps1 -SkipVss` |
+| Prove that a VSS backup restores | [Restore drill](backup/windows-profile-backup/#restore-drill) | `.\Test-VssRestoreDrill.ps1` in elevated Windows PowerShell 5.1 |
 | Run a trusted Windows copy job from WSL | [Robocopy runner](backup/robocopy-runner/) | Review the `/L` example |
 | Preview an rclone sync | [Cloud sync](backup/rclone-examples/) | Omit `-Apply` |
 | Configure Windows Update restart policy | [Restart policy](windows/disable-update-auto-restart/) | Read the rollback steps |
@@ -54,7 +54,7 @@ Run from a Windows copy of the project, outside the WSL session. Start with a pr
 .\wsl\Invoke-WslMaintenance.ps1 -Distro Ubuntu -Apply -Compact
 ```
 
-Choose one command per run. The first reports selected cache bytes, running distributions and the target distro's processes. It also compares the size of `ext4.vhdx` with the space in use inside the distro, which bounds what compaction could return. The second asks before clearing user caches and repeats that comparison. The third also requests a separate confirmation before stopping **all** WSL distros and compacting the specified disk, then reports the space returned to Windows. Use elevated Windows PowerShell for compaction. Review other distros and save all work first. The preview can start the selected distro.
+Choose one command per run. The first reports selected cache bytes, running distributions and the target distro's processes. It also compares the size of `ext4.vhdx` with the space in use inside the distro, which bounds what compaction could return. The second asks before clearing user caches and repeats that comparison. The third also requests a separate confirmation before stopping **all** WSL distros and compacting the specified disk, then reports the space returned to Windows. Use elevated Windows PowerShell for compaction. Without elevation, `-Compact` stops before any cleanup. DiskPart output appears while the disk is compacted. Review other distros and save all work first. The preview can start the selected distro.
 
 Compaction refuses to run in PowerShell started from a WSL shell, because stopping WSL would end that session.
 
@@ -67,7 +67,7 @@ Compaction refuses to run in PowerShell started from a WSL shell, because stoppi
 | Command | Covers |
 | --- | --- |
 | `.\tests\check.ps1` | Parsing, mock disk changes and compaction previews in Windows PowerShell 5.1 |
-| `.\tests\pester.ps1` | Menu, dependency check, WSL guards, backup logging and the drill harness. Needs Pester 5.7 or later |
+| `.\tests\pester.ps1` | Menu, dependency check, WSL guards, backup logging and the drill harness. Needs Pester 5.7 or a later 5.x, `[5.7,6.0)` |
 | `bash tests/check.sh` | Cleanup in a temporary home and simulated Robocopy exit codes |
 | `bats tests/` | Cleanup estimates and measured space with stubbed package tools, and the Robocopy runner |
 

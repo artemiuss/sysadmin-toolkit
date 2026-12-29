@@ -1,4 +1,4 @@
-# Runs every Pester suite in the current PowerShell edition. Needs Pester 5.7 or later.
+# Runs every Pester suite in the current PowerShell edition. Needs Pester [5.7,6.0).
 # -ModulePath points at a folder filled by Save-PSResource, so nothing is installed.
 param([string]$ModulePath, [switch]$Detailed)
 $ErrorActionPreference = 'Stop'
