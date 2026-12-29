@@ -21,7 +21,10 @@ BeforeAll {
             Control = @{ BlockedByLockedFile = $true }
             Snapshot = @{ Created = $true; Deleted = $true }
             ShadowCopies = @{ LeftBehind = @(); PreexistingRemoved = @() }
-            Restore = @{ Missing = @(); Extra = @(); Changed = @(); ExcludedPresent = @() }
+            Restore = @{
+                Missing = @(); Extra = @(); Changed = @(); ExcludedPresent = @()
+                EmptyFolderRestored = $true; HiddenReadOnlyKept = $true; TimestampKept = $true
+            }
             Archive = @{ Sha256 = 'CD' }
             Files = @($files)
         }
@@ -116,6 +119,18 @@ Describe 'Drill report verification' {
         $problems | Should -Contain 'The locked file did not block the direct backup.'
     }
 
+    It 'rejects a report that lost attributes, the timestamp or the empty folder' {
+        $report = New-PassingReport
+        $report.Restore.HiddenReadOnlyKept = $false
+        $report.Restore.TimestampKept = $false
+        $report.Restore.EmptyFolderRestored = $false
+        $result = Test-VssDrillReport -Path (Save-Report $report)
+        $result.Verified | Should -BeFalse
+        $result.Problems | Should -Contain 'Hidden and read-only attributes were not restored.'
+        $result.Problems | Should -Contain 'The 2001 timestamp was not restored.'
+        $result.Problems | Should -Contain 'The empty folder was not restored.'
+    }
+
     It 'rejects a harness-only report' {
         $report = New-PassingReport
         $report.Mode = 'Direct'
@@ -131,6 +146,22 @@ Describe 'Restore drill' {
         $result.Problems | Should -Be @('The drill ran without VSS (-SkipVss).')
         $result.Files.Count | Should -Be 11
         @(Get-ChildItem -LiteralPath $TestDrive -Directory -Filter 'vss-drill-*').Count | Should -Be 0
+    }
+
+    It 'fails when attributes or the timestamp are lost' -Skip:(!(Test-Path -LiteralPath (Join-Path $env:ProgramFiles '7-Zip\7z.exe'))) {
+        # Strip the attributes and the timestamp from the restored copy only.
+        $realManifest = ${function:Get-DrillManifest}
+        Mock Get-DrillManifest {
+            & $realManifest -Root $Root | ForEach-Object {
+                if ($Root -like '*\restored') { $_.Attributes = [IO.FileAttributes]::Normal; $_.LastWriteTimeUtc = [DateTime]::UtcNow }
+                $_
+            }
+        }
+        $report = Join-Path $TestDrive 'stripped.json'
+        { Invoke-VssRestoreDrill -Scratch $TestDrive -ReportPath $report -SkipVss 6>$null } | Should -Throw '*drill failed*'
+        $failures = @((Get-Content -LiteralPath $report -Raw | ConvertFrom-Json).Failures)
+        $failures | Should -Contain 'Hidden and read-only attributes were not restored.'
+        $failures | Should -Contain 'The 2001 timestamp was not restored.'
     }
 
     It 'requires elevation for a snapshot' -Skip:($PSVersionTable.PSEdition -eq 'Core' -or ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {

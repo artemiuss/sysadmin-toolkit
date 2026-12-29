@@ -312,6 +312,8 @@ function Invoke-VssRestoreDrill {
             if (@($report.Restore[$name]).Count) { $failures.Add("$name files: $(@($report.Restore[$name]) -join ', ')") }
         }
         if (!$report.Restore.EmptyFolderRestored) { $failures.Add('The empty folder was not restored.') }
+        if (!$report.Restore.HiddenReadOnlyKept) { $failures.Add('Hidden and read-only attributes were not restored.') }
+        if (!$report.Restore.TimestampKept) { $failures.Add('The 2001 timestamp was not restored.') }
     }
     catch {
         $failures.Add("Drill stopped: $($_.Exception.Message)")
@@ -364,6 +366,9 @@ function Test-VssDrillReport {
     foreach ($name in 'Missing', 'Extra', 'Changed', 'ExcludedPresent') {
         if (@($report.Restore.$name | Where-Object { $_ }).Count) { $problems += "$name files reported." }
     }
+    if (!$report.Restore.EmptyFolderRestored) { $problems += 'The empty folder was not restored.' }
+    if (!$report.Restore.HiddenReadOnlyKept) { $problems += 'Hidden and read-only attributes were not restored.' }
+    if (!$report.Restore.TimestampKept) { $problems += 'The 2001 timestamp was not restored.' }
     $files = @($report.Files)
     if ($files.Count -lt 8) { $problems += "Only $($files.Count) files compared." }
     foreach ($file in $files) {
