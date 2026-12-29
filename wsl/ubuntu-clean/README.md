@@ -10,16 +10,16 @@ bash ubuntu-clean.sh --apply --tools
 
 - `--caches` covers selected Homebrew, pip, npm, VS Code Server and uv caches and VS Code Server logs.
 - `--tools` removes older Claude versions and ChatGPT VS Code Server extensions only when the active installation can be identified. Extension detection requires jq.
-- `--system` uses sudo for apt cleanup, package removal, disabled snap revisions and journal vacuuming to 100 MB. Review the package list before agreeing.
+- `--system` uses sudo for apt cleanup, package removal, disabled snap revisions and journal vacuuming to 100 MiB. Review the package list before agreeing.
 - `--all` selects all three categories.
 
 The preview prints commands. Review the paths before applying. To shrink the virtual disk afterward, see [WSL compaction](../compact-vhdx/).
 
-Combining `--dry-run` and `--apply` fails before cleanup. The script also refuses to remove a cache through a symlinked parent directory.
+Combining `--dry-run` and `--apply` fails before cleanup. The script never removes a cache through a symlinked parent directory. It skips that path with a warning and cleans the rest. An absent or empty uv cache is not listed.
 
 ## Verification
 
-The preview prints the allocated size of each selected path, a summary per category and the expected usage of each affected filesystem. System jobs estimate package archives, disabled snap revisions and journal data above 100 MB. Package removal is not estimated. Hard links and files still open can affect actual savings.
+The preview prints the allocated size of each selected path, a summary per category and the expected usage of each affected filesystem. System jobs estimate package archives, disabled snap revisions and journal data above 100 MiB. Package removal is not estimated. Hard links and files still open can affect actual savings.
 
 ![Cache preview with sizes in a disposable home](../../docs/images/cleanup.png)
 

@@ -73,9 +73,10 @@ removed=0
 remove_path() {
     local path=$1 bytes
     if [[ -e "$path" || -L "$path" ]]; then
+        # Never follow a symlinked parent out of the home directory; skip it and keep going.
         if [[ "$(realpath -e "$(dirname "$path")")" != "$(dirname "$path")" ]]; then
-            echo "Refusing to clean through a directory symlink: $path" >&2
-            return 1
+            echo "Skipping $path: a parent directory is a symlink." >&2
+            return 0
         fi
         bytes=$(size_of "$path")
         bytes=${bytes:-0}
@@ -97,8 +98,12 @@ if $caches; then
         cache=$(uv cache dir 2>/dev/null || true)
         bytes=0
         if [[ -n "$cache" && -d "$cache" ]]; then bytes=$(size_of "$cache"); fi
-        count_bytes "${bytes:-0}"
-        note="uv cache $(human "${bytes:-0}")" run uv cache clean
+        bytes=${bytes:-0}
+        # An absent or empty cache is not an item to clean.
+        if (( bytes > 0 )); then
+            count_bytes "$bytes"
+            note="uv cache $(human "$bytes")" run uv cache clean
+        fi
     fi
 fi
 if $tools; then
@@ -124,7 +129,8 @@ fi
 if $system; then
     category=system target_fs=$root_fs
     # Estimates: downloaded packages, disabled snap revisions and journal size above the limit.
-    bytes=$(find /var/cache/apt/archives -maxdepth 1 -type f -name '*.deb' -printf '%b\n' 2>/dev/null |
+    # A missing archive folder counts as 0 bytes instead of stopping the run under pipefail.
+    bytes=$( { find /var/cache/apt/archives -maxdepth 1 -type f -name '*.deb' -printf '%b\n' 2>/dev/null || true; } |
         awk '{ s += $1 * 512 } END { print s + 0 }')
     count_bytes "$bytes"
     note="package archives $(human "$bytes")" run sudo apt-get clean

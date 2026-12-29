@@ -131,13 +131,28 @@ EOF
     [[ "$output" != *'compacted from Windows'* ]]
 }
 
-@test 'refuses to clean through a symlinked parent' {
-    mkdir -p "$HOME/sentinel/pip"
+@test 'skips paths behind a symlinked parent and cleans the rest' {
+    mkdir -p "$HOME/sentinel/pip" "$HOME/vscode/data/logs" "$HOME/.npm/_cacache"
+    head -c 40000 /dev/zero > "$HOME/.npm/_cacache/index"
     ln -s sentinel "$HOME/.cache"
+    ln -s vscode "$HOME/.vscode-server"
     run bash "$clean" --apply --caches
-    [ "$status" -ne 0 ]
-    [[ "$output" == *'Refusing to clean through a directory symlink'* ]]
+    [ "$status" -eq 0 ]
+    [[ "$output" == *"Skipping $HOME/.cache/pip: a parent directory is a symlink"* ]]
+    [[ "$output" == *"Skipping $HOME/.vscode-server/data/logs: a parent directory is a symlink"* ]]
     [ -d "$HOME/sentinel/pip" ]
+    [ -d "$HOME/vscode/data/logs" ]
+    [ ! -e "$HOME/.npm/_cacache" ]
+    [[ "$output" == *'Space summary (applied)'* ]]
+}
+
+@test 'does not count an empty uv cache' {
+    mkdir -p "$HOME/.cache/pip"
+    head -c 30000 /dev/zero > "$HOME/.cache/pip/wheel"
+    run bash "$clean" --dry-run --caches
+    [ "$status" -eq 0 ]
+    [[ "$output" =~ caches\ +[0-9.]+\ [KMGTP]?i?B\ selected\ in\ 1\ item ]]
+    [[ "$output" != *'uv cache clean'* ]]
 }
 
 @test 'tools keep the active Claude version' {
@@ -187,4 +202,14 @@ EOF
     grep -qx 'sudo apt-get clean' "$work/calls"
     grep -qx 'sudo apt-get autoremove --purge' "$work/calls"
     grep -qx 'sudo journalctl --vacuum-size=100M' "$work/calls"
+}
+
+@test 'system preview survives a missing apt archive folder' {
+    # find fails as it does when /var/cache/apt/archives does not exist.
+    printf '#!/bin/sh\necho "find: No such file or directory" >&2\nexit 1\n' > "$work/bin/find"
+    chmod +x "$work/bin/find"
+    run bash "$clean" --dry-run --system
+    [ "$status" -eq 0 ]
+    [[ "$output" == *'Would run: sudo apt-get clean  # package archives 0 B'* ]]
+    [[ "$output" == *'Preview complete. No files were removed.'* ]]
 }

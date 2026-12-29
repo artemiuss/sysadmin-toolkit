@@ -31,7 +31,8 @@ test -f keep
 mkdir -p sentinel/pip
 rmdir .cache
 ln -s sentinel .cache
-if HOME="$temp" bash "$clean" --apply --caches; then exit 1; fi
+# A symlinked parent is skipped with a warning; the run still finishes.
+HOME="$temp" bash "$clean" --apply --caches 2>&1 | grep 'a parent directory is a symlink'
 test -d sentinel/pip
 
 mkdir -p .local/share/claude/versions .local/bin
