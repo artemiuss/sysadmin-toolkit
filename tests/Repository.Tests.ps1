@@ -8,6 +8,9 @@ BeforeDiscovery {
     $documents = @(Get-ChildItem -LiteralPath $repository -Recurse -File -Filter '*.md' |
         Where-Object { $_.FullName -notmatch '[\\/]\.git[\\/]' } |
         ForEach-Object { @{ Name = $_.FullName.Substring($repository.Length + 1); Path = $_.FullName } })
+    $batchFiles = @(Get-ChildItem -LiteralPath $repository -Recurse -File -Filter '*.cmd' |
+        Where-Object { $_.FullName -notmatch '[\\/]\.git[\\/]' } |
+        ForEach-Object { @{ Name = $_.FullName.Substring($repository.Length + 1); Path = $_.FullName } })
 }
 
 Describe 'PowerShell script <Name>' -ForEach $scripts {
@@ -37,5 +40,13 @@ Describe 'Document <Name>' -ForEach $documents {
             if ($target -match '^[a-z]+:') { continue }
             Test-Path -LiteralPath (Join-Path (Split-Path $Path) $target) | Should -BeTrue -Because "$Name links to $target"
         }
+    }
+}
+
+Describe 'Batch file <Name>' -ForEach $batchFiles {
+    It 'uses CRLF line endings, because cmd.exe can miss goto labels in LF files' {
+        $text = [IO.File]::ReadAllText($Path)
+        $text | Should -Match "`r`n"
+        $text.Replace("`r`n", '') | Should -Not -Match "[`r`n]"
     }
 }
