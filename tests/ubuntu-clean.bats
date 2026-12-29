@@ -95,11 +95,38 @@ make_caches() {
     [[ "$output" != *'compacted from Windows'* ]]
 }
 
-@test 'apply mentions compaction inside WSL' {
+@test 'apply mentions compaction when the home is on the distro disk' {
     make_caches
+    # Report one device for the home and the root, as in a default WSL install.
+    cat > "$work/bin/df" << 'EOF'
+#!/bin/sh
+case "$*" in
+    '--output=source -- '*) printf 'Filesystem\n/dev/sdc\n' ;;
+    *) exec /usr/bin/df "$@" ;;
+esac
+EOF
+    chmod +x "$work/bin/df"
     WSL_DISTRO_NAME=Fixture run bash "$clean" --apply --caches
     [ "$status" -eq 0 ]
     [[ "$output" == *'compacted from Windows'* ]]
+}
+
+@test 'apply skips the compaction hint for other filesystems' {
+    make_caches
+    # The root stays on the distro disk while the home is on an attached disk.
+    cat > "$work/bin/df" << 'EOF'
+#!/bin/sh
+case "$*" in
+    '--output=source -- /') printf 'Filesystem\n/dev/sdc\n' ;;
+    '--output=source -- '*) printf 'Filesystem\n/dev/sdd1\n' ;;
+    *) exec /usr/bin/df "$@" ;;
+esac
+EOF
+    chmod +x "$work/bin/df"
+    WSL_DISTRO_NAME=Fixture run bash "$clean" --apply --caches
+    [ "$status" -eq 0 ]
+    [[ "$output" == *'freed'* ]]
+    [[ "$output" != *'compacted from Windows'* ]]
 }
 
 @test 'refuses to clean through a symlinked parent' {

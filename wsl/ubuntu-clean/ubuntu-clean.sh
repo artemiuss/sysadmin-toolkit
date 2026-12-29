@@ -159,7 +159,16 @@ if $apply; then
         printf 'Filesystem %s: %s used before, %s used after (%s).\n' \
             "$fs" "$(human "${used_before[$fs]}")" "$(human "$after")" "$change"
     done
-    if [[ -n "${WSL_DISTRO_NAME:-}" ]]; then echo 'WSL keeps freed blocks inside ext4.vhdx until the disk is compacted from Windows.'; fi
+    if [[ -n "${WSL_DISTRO_NAME:-}" ]]; then
+        root_source=$(df --output=source -- / | awk 'NR == 2 { print $1 }')
+        for fs in "${filesystems[@]}"; do
+            # The distro root lives in ext4.vhdx. tmpfs and attached disks release space directly.
+            if [[ "$(df --output=source -- "$fs" | awk 'NR == 2 { print $1 }')" == "$root_source" ]]; then
+                echo 'WSL keeps freed blocks inside ext4.vhdx until the disk is compacted from Windows.'
+                break
+            fi
+        done
+    fi
 else
     printf 'Estimated reclaimable: %d bytes (%s).' "$total" "$(human "$total")"
     if $system; then printf ' Package removal is not estimated.'; fi
