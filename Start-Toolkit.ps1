@@ -277,7 +277,11 @@ function Invoke-ToolkitTool {
             $report = Join-Path ([IO.Path]::GetTempPath()) ('vss-drill-harness-{0}.json' -f [guid]::NewGuid().ToString('N'))
             Invoke-ToolkitScript $path @{ SkipVss = $true; ReportPath = $report }
             Remove-Item -LiteralPath $report -Force -ErrorAction SilentlyContinue
-            Write-Host 'The menu removed the passing harness report. Run the drill directly to keep one.'
+            if (Test-Path -LiteralPath $report) {
+                Write-Host "Could not remove the passing harness report $report." -ForegroundColor Yellow
+            } else {
+                Write-Host 'The menu removed the passing harness report. Run the drill directly to keep one.'
+            }
             Show-NextStep @("& $shown   # full snapshot drill in elevated Windows PowerShell 5.1 on a disposable VM")
         }
         'update-policy' {

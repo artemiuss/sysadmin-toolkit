@@ -163,6 +163,22 @@ Describe 'Previews only' {
         $report = $script:calls[0].Parameters.ReportPath
         $report | Should -Not -BeNullOrEmpty
         Test-Path -LiteralPath $report | Should -BeFalse
+        Should -Invoke Write-Host -Times 1 -Exactly -ParameterFilter { "$Object" -like '*removed the passing harness report*' }
+    }
+
+    It 'says so when the harness report cannot be removed' {
+        Mock Invoke-ToolkitScript {
+            $script:calls.Add([pscustomobject]@{ Path = $Path; Parameters = $Parameters })
+            Set-Content -LiteralPath $Parameters.ReportPath -Value '{}'
+        }
+        Mock Remove-Item {} -ParameterFilter { $LiteralPath -like '*vss-drill-harness-*' }
+        Invoke-ToolkitTool -Key 'vss-drill'
+        $report = $script:calls[0].Parameters.ReportPath
+        try {
+            Should -Invoke Write-Host -Times 0 -Exactly -ParameterFilter { "$Object" -like '*removed the passing harness report*' }
+            Should -Invoke Write-Host -Times 1 -Exactly -ParameterFilter { "$Object" -like '*Could not remove the passing harness report*' }
+        }
+        finally { [IO.File]::Delete($report) }
     }
 
     It 'keeps the report of a failed restore drill' {
