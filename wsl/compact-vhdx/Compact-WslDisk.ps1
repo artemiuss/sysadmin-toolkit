@@ -6,17 +6,37 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+
+# WSL does not pass WSL_INTEROP to Windows programs, so also look for wsl.exe among the parents.
+function Test-LaunchedFromWsl {
+    if ($env:WSL_INTEROP -or $env:WSL_DISTRO_NAME) { return $true }
+    $process = Get-CimInstance Win32_Process -Filter "ProcessId=$PID" -ErrorAction SilentlyContinue
+    for ($depth = 0; $process -and $depth -lt 12; $depth++) {
+        if ($process.Name -in 'wsl.exe', 'wslhost.exe', 'wslrelay.exe') { return $true }
+        $parentId = $process.ParentProcessId
+        if (!$parentId -or $parentId -eq $process.ProcessId) { break }
+        $parent = Get-CimInstance Win32_Process -Filter "ProcessId=$parentId" -ErrorAction SilentlyContinue
+        # A parent that started later reused the PID of an exited process.
+        if (!$parent -or ($parent.CreationDate -and $process.CreationDate -and $parent.CreationDate -gt $process.CreationDate)) { break }
+        $process = $parent
+    }
+    return $false
+}
+
 $entries = @(Get-ChildItem HKCU:\Software\Microsoft\Windows\CurrentVersion\Lxss |
     Get-ItemProperty | Where-Object { $_.DistributionName -eq $Distro -and $_.Version -eq 2 })
 if ($entries.Count -ne 1) { throw 'Expected one registered WSL2 distribution.' }
 $file = Get-Item -LiteralPath (Join-Path $entries[0].BasePath 'ext4.vhdx')
 if ($file.PSIsContainer) { throw 'Expected a VHDX file.' }
 if ($Status) {
-    [pscustomobject]@{ Distro=$Distro; Disk=$file.Name; FileGiB=[math]::Round($file.Length / 1GB,2); Method=$Method }
+    [pscustomobject]@{ Distro=$Distro; Disk=$file.Name; FileBytes=$file.Length; FileGiB=[math]::Round($file.Length / 1GB,2); Method=$Method }
     return
 }
 if ($Method -eq 'OptimizeVhd') { Get-Command Optimize-VHD -ErrorAction Stop | Out-Null }
 if (-not $PSCmdlet.ShouldProcess($file.FullName, 'Shut down ALL WSL distributions and compact disk')) { return }
+if (Test-LaunchedFromWsl) {
+    throw 'Run compaction from a Windows terminal outside WSL. Shutting down WSL would end this session.'
+}
 $identity = [Security.Principal.WindowsIdentity]::GetCurrent()
 if (-not ([Security.Principal.WindowsPrincipal]$identity).IsInRole('Administrator')) { throw 'Administrator required.' }
 $before = $file.Length
@@ -29,4 +49,7 @@ if ($Method -eq 'DiskPart') {
     Optimize-VHD -Path $file.FullName -Mode Full
 }
 $file.Refresh()
-[pscustomobject]@{ Distro=$Distro; BeforeBytes=$before; AfterBytes=$file.Length }
+[pscustomobject]@{
+    Distro = $Distro; BeforeBytes = $before; AfterBytes = $file.Length
+    ReclaimedBytes = $before - $file.Length; ReclaimedGiB = [math]::Round(($before - $file.Length) / 1GB, 2)
+}
