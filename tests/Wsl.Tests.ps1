@@ -125,3 +125,55 @@ Describe 'Maintenance preview' {
         $output | Should -BeLike '*Processes in Fixture*'
     }
 }
+
+Describe 'Compaction run' {
+    BeforeAll {
+        # Registry and disk lookups for one WSL2 distro. Dot-source inside each test.
+        $fakeDisk = {
+            function Get-ChildItem { [pscustomobject]@{ DistributionName = 'Fixture'; Version = 2; BasePath = 'C:\fixture' } }
+            function Get-ItemProperty { process { $_ } }
+            function Get-Item {
+                $disk = [pscustomobject]@{ Name = 'ext4.vhdx'; FullName = 'C:\fixture\ext4.vhdx'; PSIsContainer = $false; Length = 10GB }
+                $disk | Add-Member -MemberType ScriptMethod -Name Refresh -Value { $this.Length = 7GB }
+                $disk
+            }
+        }
+    }
+    BeforeEach {
+        $script:savedInterop = $env:WSL_INTEROP
+        $script:savedDistro = $env:WSL_DISTRO_NAME
+        $env:WSL_INTEROP = $null
+        $env:WSL_DISTRO_NAME = $null
+        Mock Get-CimInstance {} -ParameterFilter { $ClassName -eq 'Win32_Process' }
+        Mock Test-ToolkitAdministrator { $true }
+        Mock Write-Host {}
+        Mock wsl.exe {
+            $global:LASTEXITCODE = 0
+            switch -Wildcard ($args -join ' ') {
+                '*wslpath*' { '/mnt/c/fixture/ubuntu-clean.sh' }
+                '*--apply*' { $global:LASTEXITCODE = 1 }
+                default { 'Fixture' }
+            }
+        }
+        Mock diskpart.exe { $global:LASTEXITCODE = 0; 'DiskPart successfully compacted the virtual disk file.' }
+    }
+    AfterEach {
+        $env:WSL_INTEROP = $script:savedInterop
+        $env:WSL_DISTRO_NAME = $script:savedDistro
+    }
+
+    It 'uses the same elevation check in every script' {
+        $reference = Get-FunctionText (Join-Path $repository 'Start-Toolkit.ps1') 'Test-ToolkitAdministrator'
+        $reference | Should -Not -BeNullOrEmpty
+        Get-FunctionText $maintenance 'Test-ToolkitAdministrator' | Should -Be $reference
+        Get-FunctionText $compact 'Test-ToolkitAdministrator' | Should -Be $reference
+    }
+
+    It 'checks elevation before the cleanup when compaction is requested' {
+        . $fakeDisk
+        Mock Test-ToolkitAdministrator { $false }
+        { & $maintenance -Distro Fixture -Apply -Compact -Confirm:$false } | Should -Throw '*Administrator*'
+        Should -Invoke wsl.exe -Times 0 -Exactly
+        Should -Invoke diskpart.exe -Times 0 -Exactly
+    }
+}

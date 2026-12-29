@@ -23,6 +23,12 @@ function Test-LaunchedFromWsl {
     return $false
 }
 
+# The string 'Administrator' names the built-in account, so check the group through the enum.
+function Test-ToolkitAdministrator {
+    $identity = [Security.Principal.WindowsIdentity]::GetCurrent()
+    return ([Security.Principal.WindowsPrincipal]$identity).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
+}
+
 # Compare the size of ext4.vhdx with the bytes in use inside the distro.
 function Show-CompactionEstimate {
     param([string]$When)
@@ -48,6 +54,8 @@ if (!(Test-Path -LiteralPath $clean)) {
 }
 if ($Compact -and !$Apply) { throw 'Use -Apply with -Compact after reviewing a preview.' }
 if ($Compact -and (Test-LaunchedFromWsl)) { throw 'Run compaction from a separate Windows terminal, not from WSL.' }
+# The compaction preview below skips the elevation check, so fail before any cleanup.
+if ($Compact -and !(Test-ToolkitAdministrator)) { throw 'Administrator required for compaction. Run from an elevated Windows PowerShell.' }
 if ($Compact) { & $compactScript -Distro $Distro -Method $Method -WhatIf }
 # Start a session to translate the path and inspect the selected distro.
 $linuxPath = (& wsl.exe -d $Distro --exec wslpath -a $clean | Out-String).Replace([string][char]0,'').Trim()

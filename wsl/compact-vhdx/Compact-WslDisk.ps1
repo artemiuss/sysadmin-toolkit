@@ -23,6 +23,12 @@ function Test-LaunchedFromWsl {
     return $false
 }
 
+# The string 'Administrator' names the built-in account, so check the group through the enum.
+function Test-ToolkitAdministrator {
+    $identity = [Security.Principal.WindowsIdentity]::GetCurrent()
+    return ([Security.Principal.WindowsPrincipal]$identity).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
+}
+
 if (!$Status -and !$WhatIfPreference -and (Test-LaunchedFromWsl)) {
     throw 'Run compaction from a Windows terminal outside WSL. Shutting down WSL would end this session.'
 }
@@ -37,9 +43,7 @@ if ($Status) {
 }
 if ($Method -eq 'OptimizeVhd') { Get-Command Optimize-VHD -ErrorAction Stop | Out-Null }
 if (-not $PSCmdlet.ShouldProcess($file.FullName, 'Shut down ALL WSL distributions and compact disk')) { return }
-$identity = [Security.Principal.WindowsIdentity]::GetCurrent()
-# The string 'Administrator' names the built-in account, so check the group through the enum.
-if (-not ([Security.Principal.WindowsPrincipal]$identity).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) { throw 'Administrator required.' }
+if (-not (Test-ToolkitAdministrator)) { throw 'Administrator required.' }
 $before = $file.Length
 wsl.exe --shutdown
 if ($LASTEXITCODE) { throw 'WSL shutdown failed.' }
