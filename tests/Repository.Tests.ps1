@@ -11,6 +11,8 @@ BeforeDiscovery {
     $batchFiles = @(Get-ChildItem -LiteralPath $repository -Recurse -File -Filter '*.cmd' |
         Where-Object { $_.FullName -notmatch '[\\/]\.git[\\/]' } |
         ForEach-Object { @{ Name = $_.FullName.Substring($repository.Length + 1); Path = $_.FullName } })
+    # Release archives leave out .github.
+    $hasWorkflow = Test-Path -LiteralPath (Join-Path $repository '.github\workflows\checks.yml')
 }
 
 Describe 'PowerShell script <Name>' -ForEach $scripts {
@@ -48,5 +50,15 @@ Describe 'Batch file <Name>' -ForEach $batchFiles {
         $text = [IO.File]::ReadAllText($Path)
         $text | Should -Match "`r`n"
         $text.Replace("`r`n", '') | Should -Not -Match "[`r`n]"
+    }
+}
+
+Describe 'CI workflow' -Skip:(!$hasWorkflow) {
+    It 'keeps the VSS drill report as an artifact, also when the drill fails' {
+        $workflow = Get-Content -LiteralPath (Join-Path (Split-Path $PSScriptRoot) '.github\workflows\checks.yml') -Raw
+        $job = $workflow.Substring($workflow.IndexOf('  vss-drill:'))
+        $job = $job.Substring(0, $job.IndexOf("`n  linux:"))
+        $job | Should -Match '(?s)if: always\(\)\s+uses: actions/upload-artifact@v\d+'
+        $job | Should -Match 'path: \$\{\{ runner\.temp \}\}[\\/]vss-drill\.json'
     }
 }

@@ -50,6 +50,13 @@ jobs:
           $report = Join-Path $env:RUNNER_TEMP 'vss-drill.json'
           ./backup/windows-profile-backup/Test-VssRestoreDrill.ps1 -Scratch $env:RUNNER_TEMP -ReportPath $report
           ./backup/windows-profile-backup/Test-VssRestoreDrill.ps1 -VerifyReport $report
+      - name: Keep the drill report
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: vss-drill-report
+          path: ${{ runner.temp }}/vss-drill.json
+          if-no-files-found: warn
 
   linux:
     runs-on: ubuntu-latest
