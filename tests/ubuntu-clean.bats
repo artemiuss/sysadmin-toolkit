@@ -101,7 +101,7 @@ make_caches() {
     cat > "$work/bin/df" << 'EOF'
 #!/bin/sh
 case "$*" in
-    '--output=source -- '*) printf 'Filesystem\n/dev/sdc\n' ;;
+    '--output=source -- '*) printf 'Filesystem\n/dev/fixture-root\n' ;;
     *) exec /usr/bin/df "$@" ;;
 esac
 EOF
@@ -113,17 +113,19 @@ EOF
 
 @test 'apply skips the compaction hint for other filesystems' {
     make_caches
-    # The root stays on the distro disk while the home is on an attached disk.
+    # The root stays on the distro disk while the home is a separate mount on an attached disk.
+    # The mount point is faked too, so a home on / behaves the same as one on tmpfs.
     cat > "$work/bin/df" << 'EOF'
 #!/bin/sh
 case "$*" in
-    '--output=source -- /') printf 'Filesystem\n/dev/sdc\n' ;;
-    '--output=source -- '*) printf 'Filesystem\n/dev/sdd1\n' ;;
+    '--output=target -- '*) printf 'Mounted on\n%s\n' "$FIXTURE_MOUNT" ;;
+    '--output=source -- /') printf 'Filesystem\n/dev/fixture-root\n' ;;
+    '--output=source -- '*) printf 'Filesystem\n/dev/fixture-data\n' ;;
     *) exec /usr/bin/df "$@" ;;
 esac
 EOF
     chmod +x "$work/bin/df"
-    WSL_DISTRO_NAME=Fixture run bash "$clean" --apply --caches
+    FIXTURE_MOUNT="$work" WSL_DISTRO_NAME=Fixture run bash "$clean" --apply --caches
     [ "$status" -eq 0 ]
     [[ "$output" == *'freed'* ]]
     [[ "$output" != *'compacted from Windows'* ]]
