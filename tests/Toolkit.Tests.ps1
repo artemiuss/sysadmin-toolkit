@@ -154,18 +154,27 @@ Describe 'Previews only' {
         Should -Invoke Write-Host -ParameterFilter { "$Object" -like '*simple-profile-backup.ps1 -Destination D:\Backups\Profile*' }
     }
 
-    It 'removes the harness report of the restore drill' -ForEach @($false, $true) {
-        $fails = $_
+    It 'removes the harness report of a passing restore drill' {
         Mock Invoke-ToolkitScript {
             $script:calls.Add([pscustomobject]@{ Path = $Path; Parameters = $Parameters })
             if ($Parameters.ReportPath) { Set-Content -LiteralPath $Parameters.ReportPath -Value '{}' }
-            if ($fails) { throw 'drill failed' }
         }
-        if ($fails) { { Invoke-ToolkitTool -Key 'vss-drill' } | Should -Throw '*drill failed*' }
-        else { Invoke-ToolkitTool -Key 'vss-drill' }
+        Invoke-ToolkitTool -Key 'vss-drill'
         $report = $script:calls[0].Parameters.ReportPath
         $report | Should -Not -BeNullOrEmpty
         Test-Path -LiteralPath $report | Should -BeFalse
+    }
+
+    It 'keeps the report of a failed restore drill' {
+        Mock Invoke-ToolkitScript {
+            $script:calls.Add([pscustomobject]@{ Path = $Path; Parameters = $Parameters })
+            Set-Content -LiteralPath $Parameters.ReportPath -Value '{}'
+            throw 'The restore drill failed. See the report.'
+        }
+        { Invoke-ToolkitTool -Key 'vss-drill' } | Should -Throw '*See the report*'
+        $report = $script:calls[0].Parameters.ReportPath
+        try { Test-Path -LiteralPath $report | Should -BeTrue }
+        finally { Remove-Item -LiteralPath $report -ErrorAction SilentlyContinue }
     }
 
     It 'prints the next step instead of running it' {

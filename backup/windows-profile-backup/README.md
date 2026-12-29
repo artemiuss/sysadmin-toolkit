@@ -56,7 +56,7 @@ Run the drill in elevated Windows PowerShell 5.1. Verify the report afterward in
 .\Test-VssRestoreDrill.ps1 -VerifyReport $env:TEMP\vss-drill.json
 ```
 
-`-SkipVss` checks the harness without elevation. Its report never verifies as a VSS drill. The menu runs only this mode and deletes the report afterward. Without `-ReportPath`, a direct run writes `vss-drill-report-<time>.json` to the `-Scratch` folder, `%TEMP%` by default.
+`-SkipVss` checks the harness without elevation. Its report never verifies as a VSS drill. The menu runs only this mode and deletes the report when the harness passes. Without `-ReportPath`, a direct run writes `vss-drill-report-<time>.json` to the `-Scratch` folder, `%TEMP%` by default.
 
 On 2026-12-29 the drill passed on Windows 11 build 26200 with 7-Zip 26.06. The direct backup failed on the locked file as expected. From the snapshot, all 10 files were restored with matching digests, including the locked mailbox and the deep path. Exclusions held, timestamps and attributes survived, the snapshot was deleted and the 10 existing shadow copies were unchanged. The archive SHA-256 was `95D851CBBBA5FD3BA2EBE4995C6FBA3BFB93873F50C3C33EF8C392FA65F71669`.
 

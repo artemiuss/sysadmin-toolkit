@@ -272,11 +272,12 @@ function Invoke-ToolkitTool {
         }
         'vss-drill' {
             # A real VSS run snapshots the whole volume. Keep it out of the preview menu.
-            # A harness report never verifies, so do not leave one in the temp folder on every run.
+            # A passing harness report never verifies, so do not leave one in the temp folder on every
+            # run. Keep it after a failure, because the drill points to it.
             $report = Join-Path ([IO.Path]::GetTempPath()) ('vss-drill-harness-{0}.json' -f [guid]::NewGuid().ToString('N'))
-            try { Invoke-ToolkitScript $path @{ SkipVss = $true; ReportPath = $report } }
-            finally { Remove-Item -LiteralPath $report -Force -ErrorAction SilentlyContinue }
-            Write-Host 'The menu removed the harness report. Run the drill directly to keep one.'
+            Invoke-ToolkitScript $path @{ SkipVss = $true; ReportPath = $report }
+            Remove-Item -LiteralPath $report -Force -ErrorAction SilentlyContinue
+            Write-Host 'The menu removed the passing harness report. Run the drill directly to keep one.'
             Show-NextStep @("& $shown   # full snapshot drill in elevated Windows PowerShell 5.1 on a disposable VM")
         }
         'update-policy' {
