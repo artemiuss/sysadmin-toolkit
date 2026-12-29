@@ -8,6 +8,16 @@ BeforeAll {
     # A test that reaches these stubs without a mock fails instead of touching the real WSL.
     function wsl.exe { throw 'Unexpected wsl.exe call' }
     function diskpart.exe { throw 'Unexpected diskpart.exe call' }
+    # The compaction tests call this before each run. If either name resolved to the real program,
+    # a missing or broken mock would shut down WSL on a developer PC, so refuse to go on.
+    function Assert-NativeStubbed {
+        foreach ($name in 'wsl.exe', 'diskpart.exe') {
+            $command = Get-Command $name -ErrorAction SilentlyContinue | Select-Object -First 1
+            if (!$command -or $command.CommandType -notin 'Alias', 'Function') {
+                throw "Refusing to run: $name resolves to $($command.CommandType) $($command.Source), not to a mock or stub."
+            }
+        }
+    }
 
     function Get-FunctionText([string]$Path, [string]$Name) {
         $tokens = $null
@@ -156,6 +166,8 @@ Describe 'Compaction run' {
             }
         }
         Mock diskpart.exe { $global:LASTEXITCODE = 0; 'DiskPart successfully compacted the virtual disk file.' }
+        # These tests run the real shutdown path. Fail before it unless both programs are mocked.
+        Assert-NativeStubbed
     }
     AfterEach {
         $env:WSL_INTEROP = $script:savedInterop
@@ -192,4 +204,5 @@ Describe 'Compaction run' {
         Should -Invoke wsl.exe -Times 0 -Exactly
         Should -Invoke diskpart.exe -Times 0 -Exactly
     }
+
 }
