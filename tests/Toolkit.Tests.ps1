@@ -97,9 +97,11 @@ Describe 'Previews only' {
     }
 
     It 'passes a preview switch for <_>' -ForEach @(
-        'deps', 'wsl-clean', 'wsl-disk', 'profile-backup', 'folder-backup', 'restore-test',
-        'vss-drill', 'update-policy', 'disks', 'dlna', 'rclone', 'robocopy') {
+        'wsl-clean', 'wsl-disk', 'profile-backup', 'folder-backup', 'restore-test',
+        'vss-drill', 'update-policy', 'disks', 'dlna', 'rclone') {
         Invoke-ToolkitTool -Key $_
+        # An empty call list would pass the loop below without checking anything.
+        $script:calls.Count | Should -Be 1
         foreach ($call in $script:calls) {
             $parameters = $call.Parameters
             $selfTest = $call.Path -like '*Test-ProfileRestore.ps1'
@@ -109,9 +111,18 @@ Describe 'Previews only' {
         }
     }
 
+    It 'only reads the dependency state for deps' {
+        Invoke-ToolkitTool -Key 'deps'
+        Should -Invoke Get-ToolkitDependency -Times 1 -Exactly
+        $script:calls.Count | Should -Be 0
+        Should -Invoke wsl.exe -Times 0 -Exactly
+    }
+
     It 'previews robocopy jobs inside WSL' {
         Invoke-ToolkitTool -Key 'robocopy'
+        Should -Invoke wsl.exe -Times 1 -Exactly
         Should -Invoke wsl.exe -Times 1 -Exactly -ParameterFilter { $args -contains '--preview' }
+        $script:calls.Count | Should -Be 0
     }
 
     It 'keeps the restore drill snapshot-free even when elevated' {
