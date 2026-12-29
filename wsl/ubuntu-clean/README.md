@@ -15,7 +15,7 @@ bash ubuntu-clean.sh --apply --tools
 
 The preview prints commands. Review the paths before applying. To shrink the virtual disk afterward, see [WSL compaction](../compact-vhdx/).
 
-Combining `--dry-run` and `--apply` fails before cleanup. The script never removes a cache through a symlinked parent directory. It skips that path with a warning and cleans the rest. An absent or empty uv cache is not listed.
+Combining `--dry-run` and `--apply` fails before cleanup. The script never removes a cache through a symlinked parent directory. It skips that path with a warning and cleans the rest. A missing uv cache is not listed.
 
 ## Verification
 

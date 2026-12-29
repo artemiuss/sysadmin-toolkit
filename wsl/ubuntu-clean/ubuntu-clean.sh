@@ -99,7 +99,7 @@ if $caches; then
         bytes=0
         if [[ -n "$cache" && -d "$cache" ]]; then bytes=$(size_of "$cache"); fi
         bytes=${bytes:-0}
-        # An absent or empty cache is not an item to clean.
+        # A missing cache is not an item to clean.
         if (( bytes > 0 )); then
             count_bytes "$bytes"
             note="uv cache $(human "$bytes")" run uv cache clean
