@@ -4,7 +4,7 @@ Create a file-level archive of the current Windows profile from a Volume Shadow 
 
 ## Run
 
-Use elevated Windows PowerShell 5.1 as the profile owner. Install 7-Zip under Program Files. Allow room for both a temporary archive and a destination copy. Choose a dedicated backup folder outside the profile.
+Use elevated Windows PowerShell 5.1 as the profile owner. VSS mode refuses PowerShell 7, where the snapshot could not be deleted afterward. Install 7-Zip under Program Files. Allow room for both a temporary archive and a destination copy. Choose a dedicated backup folder outside the profile.
 
 ```powershell
 .\simple-profile-backup.ps1 -Destination 'E:\Backups\Profile' -WhatIf
@@ -34,6 +34,30 @@ This is a file backup. Windows permissions, application state and a bootable sys
 
 Run `.\Test-ProfileRestore.ps1` to create a disposable folder, compress it with 7-Zip, verify rotation and exclusions, extract a Unicode filename and compare SHA-256 digests. It removes its fixture directory afterward. This checks file recovery independently of VSS.
 
-For a directory backup without a snapshot, specify `-SourceDirectory` and a separate `-Destination`. Keep files stable while the archive is created. Use a dedicated output folder for every source to keep rotation separate. A custom `-Exclude '*.tmp','*.cache'` applies to both modes. Use `-NoPopup` for unattended error handling.
+For a directory backup without a snapshot, specify `-SourceDirectory` and a separate `-Destination`. Keep files stable while the archive is created. Use a dedicated output folder for every source to keep rotation separate. A custom `-Exclude '*.tmp','*.cache'` applies to both modes. Use `-NoPopup` for unattended runs. Errors still go to the log.
 
 ![Disposable Windows archive restore test](../../docs/images/profile.png)
+
+## Restore drill
+
+`Test-VssRestoreDrill.ps1` checks the whole VSS path without touching your profile. It builds a disposable profile folder in `%TEMP%` with these items.
+
+- Cyrillic, Greek and CJK names, brackets, `&` and `$` in a file name.
+- A path longer than 260 characters and an empty folder.
+- Hidden and read-only attributes and a timestamp from 2001.
+- A mailbox file held open without sharing, plus files that the backup must exclude.
+
+A direct backup must fail on the locked file. The unchanged profile mode then archives the folder from a snapshot. The drill extracts the archive into an empty folder and compares every file by path, size and SHA-256. It lists shadow copies before and after and deletes only the snapshot it created. It refuses to start when less than 1 GiB of shadow storage is free, because a new snapshot could purge restore points.
+
+Run the drill in elevated Windows PowerShell 5.1. Verify the report afterward in a normal window.
+
+```powershell
+.\Test-VssRestoreDrill.ps1 -ReportPath $env:TEMP\vss-drill.json
+.\Test-VssRestoreDrill.ps1 -VerifyReport $env:TEMP\vss-drill.json
+```
+
+`-SkipVss` checks the harness without elevation. Its report never verifies as a VSS drill. The menu runs only this mode.
+
+On 2026-12-29 the drill passed on Windows 11 build 26200 with 7-Zip 26.06. The direct backup failed on the locked file as expected. From the snapshot, all 10 files were restored with matching digests, including the locked mailbox and the deep path. Exclusions held, timestamps and attributes survived, the snapshot was deleted and the 10 existing shadow copies were unchanged. The archive SHA-256 was `95D851CBBBA5FD3BA2EBE4995C6FBA3BFB93873F50C3C33EF8C392FA65F71669`.
+
+![Verification of the VSS drill report](../../docs/images/drill.png)

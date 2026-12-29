@@ -19,6 +19,10 @@ Combining `--dry-run` and `--apply` fails before cleanup. The script also refuse
 
 ## Verification
 
-The preview reports allocated bytes for the selected paths. The estimate excludes package-manager and system jobs. Hard links and files still open can affect actual savings.
+The preview prints the allocated size of each selected path, a summary per category and the expected usage of each affected filesystem. System jobs estimate package archives, disabled snap revisions and journal data above 100 MB. Package removal is not estimated. Hard links and files still open can affect actual savings.
 
-![Cache preview with estimated bytes](../../docs/images/cleanup.png)
+![Cache preview with sizes in a disposable home](../../docs/images/cleanup.png)
+
+With `--apply` the script measures each path before removal and compares `df` usage before and after. Inside WSL, space freed on the distro disk stays in `ext4.vhdx` until [compaction](../compact-vhdx/). The script prints a reminder in that case. tmpfs and attached disks release space directly.
+
+![Applied cleanup with measured space](../../docs/images/freed.png)
