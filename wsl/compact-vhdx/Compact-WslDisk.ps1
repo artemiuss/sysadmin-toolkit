@@ -23,6 +23,9 @@ function Test-LaunchedFromWsl {
     return $false
 }
 
+if (!$Status -and !$WhatIfPreference -and (Test-LaunchedFromWsl)) {
+    throw 'Run compaction from a Windows terminal outside WSL. Shutting down WSL would end this session.'
+}
 $entries = @(Get-ChildItem HKCU:\Software\Microsoft\Windows\CurrentVersion\Lxss |
     Get-ItemProperty | Where-Object { $_.DistributionName -eq $Distro -and $_.Version -eq 2 })
 if ($entries.Count -ne 1) { throw 'Expected one registered WSL2 distribution.' }
@@ -34,11 +37,9 @@ if ($Status) {
 }
 if ($Method -eq 'OptimizeVhd') { Get-Command Optimize-VHD -ErrorAction Stop | Out-Null }
 if (-not $PSCmdlet.ShouldProcess($file.FullName, 'Shut down ALL WSL distributions and compact disk')) { return }
-if (Test-LaunchedFromWsl) {
-    throw 'Run compaction from a Windows terminal outside WSL. Shutting down WSL would end this session.'
-}
 $identity = [Security.Principal.WindowsIdentity]::GetCurrent()
-if (-not ([Security.Principal.WindowsPrincipal]$identity).IsInRole('Administrator')) { throw 'Administrator required.' }
+# The string 'Administrator' names the built-in account, so check the group through the enum.
+if (-not ([Security.Principal.WindowsPrincipal]$identity).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) { throw 'Administrator required.' }
 $before = $file.Length
 wsl.exe --shutdown
 if ($LASTEXITCODE) { throw 'WSL shutdown failed.' }
