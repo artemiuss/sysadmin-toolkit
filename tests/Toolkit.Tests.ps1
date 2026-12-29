@@ -114,11 +114,11 @@ Describe 'Previews only' {
         Should -Invoke wsl.exe -Times 1 -Exactly -ParameterFilter { $args -contains '--preview' }
     }
 
-    It 'runs the VSS drill with a snapshot only in elevated Windows PowerShell' {
+    It 'keeps the restore drill snapshot-free even when elevated' {
         Mock Test-ToolkitAdministrator { $true }
         Invoke-ToolkitTool -Key 'vss-drill'
-        $expected = $PSVersionTable.PSEdition -ne 'Core'
-        ($script:calls.Count -eq 1 -and !$script:calls[0].Parameters.SkipVss) | Should -Be $expected
+        $script:calls.Count | Should -Be 1
+        $script:calls[0].Parameters.SkipVss | Should -BeTrue
     }
 
     It 'prints the next step instead of running it' {
@@ -136,6 +136,17 @@ Describe 'Dependency check' {
         $checks = @(Get-ToolkitDependency)
         $checks.Count | Should -BeGreaterThan 10
         $checks | ForEach-Object { $_.Status | Should -BeIn 'OK', 'Warning', 'Missing', 'Optional' }
+    }
+
+    It 'warns about UNC temp paths without interrupting the dependency report' {
+        $previous = $env:TMP
+        try {
+            $env:TMP = '\\example.invalid\fixture\temp'
+            $check = Get-ToolkitDependency | Where-Object Check -eq 'Temp space'
+            $check.Status | Should -Be 'Warning'
+            $check.Detail | Should -BeLike '*Check free space manually*'
+        }
+        finally { $env:TMP = $previous }
     }
 
     It 'reports a missing 7-Zip' {

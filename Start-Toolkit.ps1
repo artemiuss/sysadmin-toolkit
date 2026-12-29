@@ -32,7 +32,7 @@ function Get-ToolkitTool {
         [pscustomobject]@{ Key = 'profile-backup'; Title = 'Profile backup preview (VSS)'; Script = 'backup\windows-profile-backup\simple-profile-backup.ps1' }
         [pscustomobject]@{ Key = 'folder-backup'; Title = 'Folder backup preview'; Script = 'backup\windows-profile-backup\simple-profile-backup.ps1' }
         [pscustomobject]@{ Key = 'restore-test'; Title = 'Backup restore self-test with disposable files'; Script = 'backup\windows-profile-backup\Test-ProfileRestore.ps1' }
-        [pscustomobject]@{ Key = 'vss-drill'; Title = 'VSS backup and restore drill with disposable files'; Script = 'backup\windows-profile-backup\Test-VssRestoreDrill.ps1' }
+        [pscustomobject]@{ Key = 'vss-drill'; Title = 'Restore drill with disposable files (no snapshot)'; Script = 'backup\windows-profile-backup\Test-VssRestoreDrill.ps1' }
         [pscustomobject]@{ Key = 'update-policy'; Title = 'Windows Update restart policy status'; Script = 'windows\disable-update-auto-restart\Disable-WindowsUpdateAutoRestart.ps1' }
         [pscustomobject]@{ Key = 'disks'; Title = 'Disk online and offline state'; Script = 'windows\toggle-disk\toggle-hdd-by-uniqueid.ps1' }
         [pscustomobject]@{ Key = 'dlna'; Title = 'DLNA firewall rule preview'; Script = 'windows\dlna-firewall\Apply-DLNA-Subnet.ps1' }
@@ -107,7 +107,7 @@ function Get-ToolkitDependency {
     if (Test-ToolkitAdministrator) {
         New-ToolkitCheck 'Administrator' 'OK' 'Elevated session' 'changes'
     } else {
-        New-ToolkitCheck 'Administrator' 'Warning' 'Not elevated. Previews work; changes need elevation' 'VSS backup, compaction, disk, firewall, policy'
+        New-ToolkitCheck 'Administrator' 'Warning' 'Not elevated. Previews work' 'VSS backup, compaction, disk, firewall'
     }
     $sevenZip = Join-Path $env:ProgramFiles '7-Zip\7z.exe'
     if (Test-Path -LiteralPath $sevenZip -PathType Leaf) {
@@ -131,7 +131,7 @@ function Get-ToolkitDependency {
         New-ToolkitCheck 'WSL' 'Missing' 'wsl.exe not found' 'cleanup, compaction, robocopy'
     }
     if (Test-LaunchedFromWsl) {
-        New-ToolkitCheck 'Session' 'Warning' 'Started from WSL. Run compaction from a Windows terminal' 'compaction'
+        New-ToolkitCheck 'Session' 'Warning' 'Started from WSL. Compact from a Windows terminal' 'compaction'
     } else {
         New-ToolkitCheck 'Session' 'OK' 'Windows terminal' 'compaction'
     }
@@ -164,7 +164,7 @@ function Get-ToolkitDependency {
     if (Get-Command Optimize-VHD -ErrorAction SilentlyContinue) {
         New-ToolkitCheck 'Optimize-VHD' 'OK' 'Hyper-V module available' 'compaction -Method OptimizeVhd'
     } else {
-        New-ToolkitCheck 'Optimize-VHD' 'Optional' 'Hyper-V module not installed. DiskPart works without it' 'compaction -Method OptimizeVhd'
+        New-ToolkitCheck 'Optimize-VHD' 'Optional' 'Hyper-V module missing. DiskPart works without it' 'compaction -Method OptimizeVhd'
     }
     if (Get-Command rclone -CommandType Application -ErrorAction SilentlyContinue) {
         New-ToolkitCheck 'rclone' 'OK' 'rclone found on PATH' 'cloud sync'
@@ -176,10 +176,20 @@ function Get-ToolkitDependency {
     } else {
         New-ToolkitCheck 'OneDrive' 'Optional' 'Folder not found. Pass -Destination' 'profile backup'
     }
-    $tempRoot = [IO.Path]::GetPathRoot([IO.Path]::GetTempPath())
-    $drive = [IO.DriveInfo]::new($tempRoot)
-    $status = if ($drive.AvailableFreeSpace -ge 10GB) { 'OK' } else { 'Warning' }
-    New-ToolkitCheck 'Temp space' $status ('{0} free on {1}' -f (Format-ToolkitSize $drive.AvailableFreeSpace), $tempRoot.TrimEnd('\')) 'backup staging'
+    try {
+        $tempRoot = [IO.Path]::GetPathRoot([IO.Path]::GetTempPath())
+        # DriveInfo on .NET Framework accepts drive letters but rejects UNC roots.
+        if ($tempRoot -notmatch '^[A-Za-z]:\\$') {
+            New-ToolkitCheck 'Temp space' 'Warning' 'Non-local temp path. Check free space manually' 'backup staging'
+            return
+        }
+        $free = [IO.DriveInfo]::new($tempRoot).AvailableFreeSpace
+        $status = if ($free -ge 10GB) { 'OK' } else { 'Warning' }
+        New-ToolkitCheck 'Temp space' $status ('{0} free on {1}' -f (Format-ToolkitSize $free), $tempRoot.TrimEnd('\')) 'backup staging'
+    }
+    catch {
+        New-ToolkitCheck 'Temp space' 'Warning' 'Cannot query temp drive. Check free space manually' 'backup staging'
+    }
 }
 
 function Read-ToolkitValue([string]$Prompt, [string]$Default = '') {
@@ -255,13 +265,9 @@ function Invoke-ToolkitTool {
             Invoke-ToolkitScript $path @{}
         }
         'vss-drill' {
-            if ((Test-ToolkitAdministrator) -and $PSVersionTable.PSEdition -ne 'Core') {
-                Invoke-ToolkitScript $path @{}
-            } else {
-                Write-Host 'A snapshot needs elevated Windows PowerShell 5.1. Checking the drill harness without VSS.' -ForegroundColor Yellow
-                Invoke-ToolkitScript $path @{ SkipVss = $true }
-                Show-NextStep @("powershell.exe -NoProfile -ExecutionPolicy Bypass -File $shown   # elevated")
-            }
+            # A real VSS run snapshots the whole volume. Keep it out of the preview menu.
+            Invoke-ToolkitScript $path @{ SkipVss = $true }
+            Show-NextStep @("& $shown   # full snapshot drill in elevated Windows PowerShell 5.1 on a disposable VM")
         }
         'update-policy' {
             Invoke-ToolkitScript $path @{ Status = $true } | Format-Table -AutoSize | Out-String -Width 200 | ForEach-Object { Write-Host $_.Trim() }
@@ -296,7 +302,7 @@ function Invoke-ToolkitTool {
             $jobPath = ConvertTo-ToolkitWslPath $job
             & wsl.exe -d $distro --exec bash $runner --preview $jobPath
             if ($LASTEXITCODE) { throw 'The job preview failed.' }
-            Show-NextStep @("wsl.exe -d $distro --exec bash '$runner' '$jobPath'   # runs the job")
+            Show-NextStep @("wsl.exe -d $distro --exec bash $(Format-ToolkitArgument $runner) $(Format-ToolkitArgument $jobPath)   # runs the job")
         }
     }
 }
@@ -345,7 +351,7 @@ if ($MyInvocation.InvocationName -ne '.') {
                 [pscustomobject]@{ Number = $number; Key = $_.Key; Title = $_.Title; Found = (!$_.Script -or [bool](Resolve-ToolkitPath $_.Script)) }
             }
         }
-        'Check' { Get-ToolkitDependency -Distro $Distro }
+        'Check' { Invoke-ToolkitTool -Key deps }
         'Tool' { Invoke-ToolkitTool -Key $Tool }
         default { Show-ToolkitMenu }
     }

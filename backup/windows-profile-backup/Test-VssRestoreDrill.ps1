@@ -376,7 +376,15 @@ function Test-VssDrillReport {
 if ($MyInvocation.InvocationName -ne '.') {
     if ($PSCmdlet.ParameterSetName -eq 'Verify') {
         $result = Test-VssDrillReport -Path $VerifyReport
-        $result.Files | ForEach-Object { [pscustomobject]@{ Path = $_.Path; Bytes = $_.Bytes; Sha256 = $_.RestoredSha256 } } | Format-Table -AutoSize | Out-String -Width 220 | Write-Host
+        Write-Host ('{0,8}  {1,-19}  {2,-7}  {3}' -f 'Bytes', 'SHA-256', 'Digest', 'Restored file')
+        foreach ($file in $result.Files) {
+            $digest = ([string]$file.RestoredSha256).PadRight(16).Substring(0, 16) + '...'
+            $match = if ($file.SourceSha256 -and $file.SourceSha256 -eq $file.RestoredSha256) { 'match' } else { 'DIFFERS' }
+            $shown = [string]$file.Path
+            # Keep the deep path readable: first folder, file name and the full length.
+            if ($shown.Length -gt 60) { $shown = '{0}\...\{1} ({2} characters)' -f $shown.Split('\')[0], $shown.Split('\')[-1], $shown.Length }
+            Write-Host ('{0,8}  {1}  {2,-7}  {3}' -f $file.Bytes, $digest, $match, $shown)
+        }
         if (!$result.Verified) {
             $result.Problems | ForEach-Object { Write-Host "Problem: $_" }
             throw 'The drill report did not verify.'
