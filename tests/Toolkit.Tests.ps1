@@ -1,0 +1,195 @@
+# Interactive menu and dependency check. Every tool invocation is mocked.
+
+BeforeAll {
+    $repository = Split-Path $PSScriptRoot
+    . (Join-Path $repository 'Start-Toolkit.ps1')
+    # Stubs make native programs mockable and fail loudly if a test reaches them.
+    function wsl.exe { throw 'wsl.exe must be mocked' }
+
+    function Set-MenuInput([string[]]$Values) {
+        $script:menuInput = New-Object 'System.Collections.Generic.Queue[string]'
+        foreach ($value in $Values) { $script:menuInput.Enqueue($value) }
+    }
+}
+
+Describe 'Tool table' {
+    It 'resolves every script in the repository layout' {
+        foreach ($tool in Get-ToolkitTool) {
+            if ($tool.Script) { Resolve-ToolkitPath $tool.Script | Should -Not -BeNullOrEmpty -Because $tool.Key }
+        }
+    }
+
+    It 'resolves scripts copied into a flat folder' {
+        $saved = $script:ToolkitRoot
+        try {
+            Copy-Item (Join-Path $repository 'wsl\compact-vhdx\Compact-WslDisk.ps1') $TestDrive
+            $script:ToolkitRoot = $TestDrive
+            Resolve-ToolkitPath 'wsl\compact-vhdx\Compact-WslDisk.ps1' | Should -Be (Join-Path $TestDrive 'Compact-WslDisk.ps1')
+            Resolve-ToolkitPath 'wsl\Invoke-WslMaintenance.ps1' | Should -BeNullOrEmpty
+        }
+        finally { $script:ToolkitRoot = $saved }
+    }
+
+    It 'uses unique keys' {
+        $keys = @(Get-ToolkitTool | ForEach-Object { $_.Key })
+        @($keys | Select-Object -Unique).Count | Should -Be $keys.Count
+    }
+
+    It 'rejects an unknown key' {
+        { Invoke-ToolkitTool -Key 'format-disk' } | Should -Throw '*Unknown tool*'
+    }
+}
+
+Describe 'Menu loop' {
+    BeforeEach {
+        Mock Invoke-ToolkitScript { [pscustomobject]@{ Distro = 'Fixture'; Disk = 'ext4.vhdx'; FileBytes = 1; FileGiB = 0; Method = 'DiskPart' } }
+        Mock Read-Host { if ($script:menuInput.Count) { $script:menuInput.Dequeue() } else { 'q' } }
+        Mock Write-Host {}
+        Mock Test-LaunchedFromWsl { $false }
+    }
+
+    It 'quits without running a tool' {
+        Set-MenuInput 'q'
+        Show-ToolkitMenu
+        Should -Invoke Invoke-ToolkitScript -Times 0 -Exactly
+    }
+
+    It 'ignores choices outside the list' {
+        Set-MenuInput 'abc', '0', '13', '-1', 'Q'
+        Show-ToolkitMenu
+        Should -Invoke Invoke-ToolkitScript -Times 0 -Exactly
+    }
+
+    It 'runs the selected preview once and returns to the menu' {
+        Set-MenuInput '3', '', 'quit'
+        Show-ToolkitMenu
+        Should -Invoke Invoke-ToolkitScript -Times 1 -Exactly -ParameterFilter { $Path -like '*Compact-WslDisk.ps1' -and $Parameters.Status }
+    }
+
+    It 'keeps running after a tool fails' {
+        Mock Invoke-ToolkitScript { throw 'boom' }
+        Set-MenuInput '3', '', '3', '', 'q'
+        { Show-ToolkitMenu } | Should -Not -Throw
+        Should -Invoke Invoke-ToolkitScript -Times 2 -Exactly
+    }
+}
+
+Describe 'Previews only' {
+    BeforeEach {
+        $script:calls = New-Object 'System.Collections.Generic.List[object]'
+        Mock Invoke-ToolkitScript { $script:calls.Add([pscustomobject]@{ Path = $Path; Parameters = $Parameters }) }
+        Mock Read-Host {
+            switch -Wildcard ($Prompt) {
+                'Dedicated folder*' { 'D:\Backups\Profile' }
+                'Folder to back up*' { 'D:\Data' }
+                'Dedicated destination*' { 'E:\Backups\Data' }
+                'Local folder*' { 'D:\Documents' }
+                'Remote*' { 'OneDrive:Backups/Documents' }
+                default { '' }
+            }
+        }
+        Mock Write-Host {}
+        Mock Get-ToolkitDependency { [pscustomobject]@{ Check = 'Fixture'; Status = 'OK'; Detail = ''; NeededBy = '' } }
+        Mock Test-LaunchedFromWsl { $false }
+        Mock ConvertTo-ToolkitWslPath { '/mnt/c/fixture/' + (Split-Path $Path -Leaf) }
+        Mock wsl.exe { $global:LASTEXITCODE = 0 }
+        Mock Test-ToolkitAdministrator { $false }
+    }
+
+    It 'passes a preview switch for <_>' -ForEach @(
+        'deps', 'wsl-clean', 'wsl-disk', 'profile-backup', 'folder-backup', 'restore-test',
+        'vss-drill', 'update-policy', 'disks', 'dlna', 'rclone', 'robocopy') {
+        Invoke-ToolkitTool -Key $_
+        foreach ($call in $script:calls) {
+            $parameters = $call.Parameters
+            $selfTest = $call.Path -like '*Test-ProfileRestore.ps1'
+            $maintenancePreview = $call.Path -like '*Invoke-WslMaintenance.ps1' -and !$parameters.Apply -and !$parameters.Compact
+            ($parameters.WhatIf -or $parameters.Status -or $parameters.List -or $parameters.SkipVss -or $selfTest -or $maintenancePreview) |
+                Should -BeTrue -Because "$($call.Path) must run as a preview"
+        }
+    }
+
+    It 'previews robocopy jobs inside WSL' {
+        Invoke-ToolkitTool -Key 'robocopy'
+        Should -Invoke wsl.exe -Times 1 -Exactly -ParameterFilter { $args -contains '--preview' }
+    }
+
+    It 'runs the VSS drill with a snapshot only in elevated Windows PowerShell' {
+        Mock Test-ToolkitAdministrator { $true }
+        Invoke-ToolkitTool -Key 'vss-drill'
+        $expected = $PSVersionTable.PSEdition -ne 'Core'
+        ($script:calls.Count -eq 1 -and !$script:calls[0].Parameters.SkipVss) | Should -Be $expected
+    }
+
+    It 'prints the next step instead of running it' {
+        Invoke-ToolkitTool -Key 'dlna'
+        Should -Invoke Write-Host -ParameterFilter { "$Object" -like '*Apply-DLNA-Subnet.ps1 -Network 192.168.1.0/24 -Profile Private*elevated*' }
+    }
+}
+
+Describe 'Dependency check' {
+    BeforeEach {
+        Mock Test-LaunchedFromWsl { $false }
+    }
+
+    It 'returns only known statuses' {
+        $checks = @(Get-ToolkitDependency)
+        $checks.Count | Should -BeGreaterThan 10
+        $checks | ForEach-Object { $_.Status | Should -BeIn 'OK', 'Warning', 'Missing', 'Optional' }
+    }
+
+    It 'reports a missing 7-Zip' {
+        Mock Test-Path { $false } -ParameterFilter { $LiteralPath -like '*7-Zip*' }
+        (Get-ToolkitDependency | Where-Object Check -eq '7-Zip').Status | Should -Be 'Missing'
+    }
+
+    It 'warns when the session is not elevated' {
+        Mock Test-ToolkitAdministrator { $false }
+        (Get-ToolkitDependency | Where-Object Check -eq 'Administrator').Status | Should -Be 'Warning'
+    }
+
+    It 'handles a computer without WSL' {
+        Mock Get-Command { $null } -ParameterFilter { $Name -contains 'wsl.exe' }
+        $checks = @(Get-ToolkitDependency)
+        ($checks | Where-Object Check -eq 'WSL').Status | Should -Be 'Missing'
+        @($checks | Where-Object Check -like 'Distro*').Count | Should -Be 0
+    }
+
+    It 'reports a distro that is not registered' {
+        Mock Get-Command { [pscustomobject]@{ Name = 'wsl.exe' } } -ParameterFilter { $Name -contains 'wsl.exe' }
+        Mock Get-ToolkitWslDistribution {}
+        (Get-ToolkitDependency -Distro Fixture | Where-Object Check -eq 'Distro Fixture').Status | Should -Be 'Missing'
+    }
+
+    It 'warns about a WSL1 distro' {
+        Mock Get-Command { [pscustomobject]@{ Name = 'wsl.exe' } } -ParameterFilter { $Name -contains 'wsl.exe' }
+        Mock Get-ToolkitWslDistribution { [pscustomobject]@{ Name = 'Fixture'; Version = 1; VhdxBytes = $null } }
+        (Get-ToolkitDependency -Distro Fixture | Where-Object Check -eq 'Distro Fixture').Status | Should -Be 'Warning'
+    }
+
+    It 'shows the size of a WSL2 disk' {
+        Mock Get-Command { [pscustomobject]@{ Name = 'wsl.exe' } } -ParameterFilter { $Name -contains 'wsl.exe' }
+        Mock Get-ToolkitWslDistribution { [pscustomobject]@{ Name = 'Fixture'; Version = 2; VhdxBytes = 85401272320 } }
+        $check = Get-ToolkitDependency -Distro Fixture | Where-Object Check -eq 'Distro Fixture'
+        $check.Status | Should -Be 'OK'
+        $check.Detail | Should -BeLike ('*{0:N1} GiB' -f 79.5)
+    }
+
+    It 'warns in a session started from WSL' {
+        Mock Test-LaunchedFromWsl { $true }
+        (Get-ToolkitDependency | Where-Object Check -eq 'Session').Status | Should -Be 'Warning'
+    }
+}
+
+Describe 'Size format' {
+    It 'formats <Bytes> as <Text>' -ForEach @(
+        @{ Bytes = 0; Text = '0 B' }
+        @{ Bytes = 1023; Text = '1,023 B' }
+        @{ Bytes = 1536; Text = '1.5 KiB' }
+        @{ Bytes = 85401272320; Text = '79.5 GiB' }) {
+        # Sizes follow the session culture, so compare with invariant separators swapped in.
+        $format = [Globalization.CultureInfo]::CurrentCulture.NumberFormat
+        $expected = ($Text -replace ',', '<group>' -replace '\.', $format.NumberDecimalSeparator) -replace '<group>', $format.NumberGroupSeparator
+        Format-ToolkitSize $Bytes | Should -Be $expected
+    }
+}
