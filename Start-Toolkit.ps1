@@ -251,6 +251,12 @@ function Invoke-ToolkitTool {
             if ($env:OneDrive -and (Test-Path -LiteralPath $env:OneDrive -PathType Container)) { $default = Join-Path $env:OneDrive 'Backup' }
             $destination = Read-ToolkitValue 'Dedicated folder for profile archives' $default
             if (!$destination) { Write-Host 'A destination folder is required.' -ForegroundColor Yellow; return }
+            # OneDrive lives inside the profile, so the script accepts it only as its own default.
+            if ($default -and $destination.TrimEnd('\') -eq $default.TrimEnd('\')) {
+                Invoke-ToolkitScript $path @{ WhatIf = $true }
+                Show-NextStep @("& $shown   # elevated Windows PowerShell 5.1, archives go to $(Format-ToolkitArgument $default)")
+                return
+            }
             Invoke-ToolkitScript $path @{ Destination = $destination; WhatIf = $true }
             Show-NextStep @("& $shown -Destination $(Format-ToolkitArgument $destination)   # elevated Windows PowerShell 5.1")
         }

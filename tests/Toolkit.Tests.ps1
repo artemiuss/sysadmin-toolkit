@@ -121,6 +121,28 @@ Describe 'Previews only' {
         $script:calls[0].Parameters.SkipVss | Should -BeTrue
     }
 
+    It 'leaves the OneDrive default to the backup script' {
+        # An explicit -Destination inside the profile is rejected, and OneDrive lives in the profile.
+        $savedOneDrive = $env:OneDrive
+        try {
+            $env:OneDrive = $TestDrive
+            Mock Read-Host { '' } -ParameterFilter { $Prompt -like 'Dedicated folder*' }
+            Invoke-ToolkitTool -Key 'profile-backup'
+            $script:calls.Count | Should -Be 1
+            $script:calls[0].Parameters.ContainsKey('Destination') | Should -BeFalse
+            $script:calls[0].Parameters.WhatIf | Should -BeTrue
+            Should -Invoke Write-Host -ParameterFilter { "$Object" -like '*simple-profile-backup.ps1 *elevated*' }
+            Should -Invoke Write-Host -Times 0 -Exactly -ParameterFilter { "$Object" -like '*-Destination*' }
+        }
+        finally { $env:OneDrive = $savedOneDrive }
+    }
+
+    It 'passes a profile backup folder that the user typed' {
+        Invoke-ToolkitTool -Key 'profile-backup'
+        $script:calls[0].Parameters.Destination | Should -Be 'D:\Backups\Profile'
+        Should -Invoke Write-Host -ParameterFilter { "$Object" -like '*simple-profile-backup.ps1 -Destination D:\Backups\Profile*' }
+    }
+
     It 'prints the next step instead of running it' {
         Invoke-ToolkitTool -Key 'dlna'
         Should -Invoke Write-Host -ParameterFilter { "$Object" -like '*Apply-DLNA-Subnet.ps1 -Network 192.168.1.0/24 -Profile Private*elevated*' }
