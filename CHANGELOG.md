@@ -1,5 +1,16 @@
 # Changelog
 
+## v0.3.1
+
+- Fix the menu's profile backup preview with the OneDrive default. It passed `%OneDrive%\Backup` as an explicit `-Destination`, which the backup script rejects because OneDrive lives inside the profile. The printed next step failed the same way.
+- Check elevation before any cleanup when `Invoke-WslMaintenance -Apply -Compact` runs. An unelevated run used to clear caches and only then report "Administrator required".
+- Show `wsl.exe` and DiskPart output while a disk is compacted, including the DiskPart error text when it fails. Only the result object goes to the pipeline.
+- Fail the restore drill and its report verification when hidden and read-only attributes, the 2001 timestamp or the empty folder are not restored.
+- Keep Ubuntu cleanup running when `~/.cache` or `~/.vscode-server` is a symlink. The path is skipped with a warning. A missing `/var/cache/apt/archives` no longer stops `--system` before the summary, and an empty uv cache is no longer counted.
+- Delete the harness report after a drill from the menu instead of leaving one in `%TEMP%` on every run.
+- Check out `.cmd` files with CRLF line endings, so cmd.exe finds their labels.
+- Upload the VSS drill report from CI. Make the menu preview test check the `deps` and `robocopy` entries, which it skipped.
+
 ## v0.3.0
 
 - Pick a utility from an interactive menu that runs only previews, status views and self-tests. Check dependencies with `-CheckDependencies`.
