@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)
-temp=$(mktemp -d /tmp/toolkit-tests.XXXXXXXX)
+temp=$(mktemp -d "${TMPDIR:-/tmp}/toolkit-tests.XXXXXXXX")
 trap 'rm -rf -- "$temp"' EXIT
 cp "$root/backup/robocopy-runner/run_robocopy.sh" "$temp/"
 cd "$temp"
