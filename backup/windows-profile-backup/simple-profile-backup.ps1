@@ -78,6 +78,10 @@ try {
     foreach ($pattern in $Exclude) {
         if (!$pattern -or $pattern -match '["\r\n]') { throw 'Invalid exclusion.' }
     }
+    if (!$SourceDirectory -and $PSVersionTable.PSEdition -eq 'Core') {
+        # PowerShell 7 proxies Get-WmiObject through Windows PowerShell. The copies it returns cannot delete a snapshot.
+        throw 'Run VSS backups in Windows PowerShell 5.1 (powershell.exe).'
+    }
     if ($SourceDirectory -and ($env:TEMP -eq $source -or $env:TEMP.StartsWith("$source\", [StringComparison]::OrdinalIgnoreCase))) {
         throw 'Choose a source that does not contain the temporary archive directory.'
     }
@@ -308,17 +312,19 @@ try {
 catch {
     $originalError = $_
     $errorMessage = $originalError.Exception.Message
-    if ($WhatIfPreference -or $NoPopup) { throw $originalError }
-    Write-Log "ERROR: $errorMessage"
+    if ($WhatIfPreference) { throw $originalError }
+    try { Write-Log "ERROR: $errorMessage" } catch { Write-Warning "Cannot write the log: $($_.Exception.Message)" }
 
-    # Show a notification only when the backup fails.
-    try {
-        $popup = New-Object -ComObject WScript.Shell
-        $notification = "Profile backup failed.`r`n`r`n$errorMessage`r`n`r`nCheck simple-profile-backup.log"
-        $null = $popup.Popup($notification, 120, 'Profile backup failed', 16)
-    }
-    catch {
-        Write-Log "WARNING: Windows notification failed: $($_.Exception.Message)"
+    # Show a notification only when the backup fails. Unattended runs rely on the log and exit code.
+    if (!$NoPopup) {
+        try {
+            $popup = New-Object -ComObject WScript.Shell
+            $notification = "Profile backup failed.`r`n`r`n$errorMessage`r`n`r`nCheck simple-profile-backup.log"
+            $null = $popup.Popup($notification, 120, 'Profile backup failed', 16)
+        }
+        catch {
+            Write-Log "WARNING: Windows notification failed: $($_.Exception.Message)"
+        }
     }
 
     # An uncaught error makes PowerShell return exit code 1 to Task Scheduler.
