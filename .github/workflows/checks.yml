@@ -18,15 +18,38 @@ jobs:
       - name: Run offline Windows PowerShell tests
         shell: powershell
         run: ./tests/check.ps1
-      - name: Run Pester safety checks
+      - name: Save a pinned Pester 5
         shell: pwsh
         run: |
-          Import-Module Pester -MinimumVersion 5.0
-          $result = Invoke-Pester -Path ./tests/Safety.Tests.ps1 -PassThru
-          if ($result.Result -ne 'Passed' -or $result.PassedCount -lt 2) { throw 'Pester failed' }
+          $modules = Join-Path $env:RUNNER_TEMP 'modules'
+          New-Item -ItemType Directory -Force -Path $modules | Out-Null
+          Save-PSResource -Name Pester -Version '[5.7,6.0)' -Path $modules -TrustRepository
+          "PESTER_MODULES=$modules" >> $env:GITHUB_ENV
+      - name: Run Pester in Windows PowerShell 5.1
+        shell: powershell
+        run: ./tests/pester.ps1 -ModulePath $env:PESTER_MODULES
+      - name: Run Pester in PowerShell 7
+        shell: pwsh
+        run: ./tests/pester.ps1 -ModulePath $env:PESTER_MODULES
       - name: Restore disposable data using 7-Zip
         shell: powershell
         run: ./backup/windows-profile-backup/Test-ProfileRestore.ps1
+
+  vss-drill:
+    # Hosted runners are elevated, so this takes a real snapshot of a disposable profile.
+    # It stays outside the release gate because snapshot support depends on the runner.
+    runs-on: windows-latest
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Back up through VSS and restore into an empty folder
+        shell: powershell
+        run: |
+          $report = Join-Path $env:RUNNER_TEMP 'vss-drill.json'
+          ./backup/windows-profile-backup/Test-VssRestoreDrill.ps1 -Scratch $env:RUNNER_TEMP -ReportPath $report
+          ./backup/windows-profile-backup/Test-VssRestoreDrill.ps1 -VerifyReport $report
 
   linux:
     runs-on: ubuntu-latest
@@ -34,10 +57,14 @@ jobs:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
+      - name: Install bats
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends bats
       - name: Run isolated Linux tests
         run: bash tests/check.sh
+      - name: Run bats suites
+        run: bats tests/
       - name: ShellCheck
-        run: shellcheck wsl/ubuntu-clean/*.sh backup/robocopy-runner/*.sh tests/check.sh
+        run: shellcheck wsl/ubuntu-clean/*.sh backup/robocopy-runner/*.sh tests/check.sh tests/*.bats
 
   release:
     if: startsWith(github.ref, 'refs/tags/v') && github.event_name == 'push'
