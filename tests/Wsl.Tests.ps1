@@ -169,6 +169,22 @@ Describe 'Compaction run' {
         Get-FunctionText $compact 'Test-ToolkitAdministrator' | Should -Be $reference
     }
 
+    It 'shows DiskPart output and returns only the result' {
+        . $fakeDisk
+        $result = & $compact -Distro Fixture -Confirm:$false
+        @($result).Count | Should -Be 1
+        $result.ReclaimedBytes | Should -Be 3GB
+        Should -Invoke wsl.exe -Times 1 -Exactly -ParameterFilter { $args -contains '--shutdown' }
+        Should -Invoke Write-Host -ParameterFilter { "$Object" -like '*successfully compacted*' }
+    }
+
+    It 'shows the DiskPart error before it fails' {
+        . $fakeDisk
+        Mock diskpart.exe { $global:LASTEXITCODE = 1; 'Virtual Disk Service error:'; 'The file is being used by another process.' }
+        { & $compact -Distro Fixture -Confirm:$false } | Should -Throw '*DiskPart failed*'
+        Should -Invoke Write-Host -ParameterFilter { "$Object" -like '*being used by another process*' }
+    }
+
     It 'checks elevation before the cleanup when compaction is requested' {
         . $fakeDisk
         Mock Test-ToolkitAdministrator { $false }

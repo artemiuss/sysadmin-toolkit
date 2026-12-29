@@ -45,13 +45,15 @@ if ($Method -eq 'OptimizeVhd') { Get-Command Optimize-VHD -ErrorAction Stop | Ou
 if (-not $PSCmdlet.ShouldProcess($file.FullName, 'Shut down ALL WSL distributions and compact disk')) { return }
 if (-not (Test-ToolkitAdministrator)) { throw 'Administrator required.' }
 $before = $file.Length
-wsl.exe --shutdown
+# Show tool output as it arrives and keep the pipeline for the result object, so callers that
+# capture it still see progress and the DiskPart error text. wsl.exe writes UTF-16 here.
+wsl.exe --shutdown | ForEach-Object { Write-Host ([string]$_).Replace([string][char]0, '') }
 if ($LASTEXITCODE) { throw 'WSL shutdown failed.' }
 if ($Method -eq 'DiskPart') {
-    @("select vdisk file=""$($file.FullName)""", 'compact vdisk', 'exit') | diskpart.exe
-    if ($LASTEXITCODE) { throw 'DiskPart failed.' }
+    @("select vdisk file=""$($file.FullName)""", 'compact vdisk', 'exit') | diskpart.exe | ForEach-Object { Write-Host $_ }
+    if ($LASTEXITCODE) { throw 'DiskPart failed. See its output above.' }
 } else {
-    Optimize-VHD -Path $file.FullName -Mode Full
+    Optimize-VHD -Path $file.FullName -Mode Full | ForEach-Object { Write-Host $_ }
 }
 $file.Refresh()
 [pscustomobject]@{
