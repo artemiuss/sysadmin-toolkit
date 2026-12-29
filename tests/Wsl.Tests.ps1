@@ -205,4 +205,12 @@ Describe 'Compaction run' {
         Should -Invoke diskpart.exe -Times 0 -Exactly
     }
 
+    It 'previews compaction without elevation' {
+        . $fakeDisk
+        Mock Test-ToolkitAdministrator { $false }
+        { & $maintenance -Distro Fixture -Apply -Compact -WhatIf 3>$null } | Should -Not -Throw
+        Should -Invoke wsl.exe -Times 1 -Exactly -ParameterFilter { $args -contains '--dry-run' }
+        Should -Invoke wsl.exe -Times 0 -Exactly -ParameterFilter { $args -contains '--apply' -or $args -contains '--shutdown' }
+        Should -Invoke diskpart.exe -Times 0 -Exactly
+    }
 }

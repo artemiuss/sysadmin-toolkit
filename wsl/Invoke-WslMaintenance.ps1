@@ -55,7 +55,8 @@ if (!(Test-Path -LiteralPath $clean)) {
 if ($Compact -and !$Apply) { throw 'Use -Apply with -Compact after reviewing a preview.' }
 if ($Compact -and (Test-LaunchedFromWsl)) { throw 'Run compaction from a separate Windows terminal, not from WSL.' }
 # The compaction preview below skips the elevation check, so fail before any cleanup.
-if ($Compact -and !(Test-ToolkitAdministrator)) { throw 'Administrator required for compaction. Run from an elevated Windows PowerShell.' }
+# A -WhatIf run cleans and compacts nothing, so it needs no elevation.
+if ($Compact -and !$WhatIfPreference -and !(Test-ToolkitAdministrator)) { throw 'Administrator required for compaction. Run from an elevated Windows PowerShell.' }
 if ($Compact) { & $compactScript -Distro $Distro -Method $Method -WhatIf }
 # Start a session to translate the path and inspect the selected distro.
 $linuxPath = (& wsl.exe -d $Distro --exec wslpath -a $clean | Out-String).Replace([string][char]0,'').Trim()
