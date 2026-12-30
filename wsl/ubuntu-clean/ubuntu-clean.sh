@@ -101,6 +101,8 @@ if $caches; then
     if command -v uv >/dev/null; then
         cache=$(uv cache dir 2>/dev/null || true)
         bytes=0
+        # uv reports the cache under $HOME as given. Judge it under the resolved home, as the other caches.
+        if [[ "$cache" == "$HOME"/* ]]; then cache="$home/${cache#"$HOME"/}"; fi
         if [[ -n "$cache" && -d "$cache" ]]; then
             # uv cleans the directory it reports, wherever a symlink leads. Apply the rule of remove_path.
             if behind_symlink "$cache" || [[ -L "$cache" ]]; then

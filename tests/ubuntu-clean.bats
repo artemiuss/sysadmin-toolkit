@@ -169,6 +169,16 @@ EOF
     [ -f "$HOME/sentinel/uv/archive" ]
 }
 
+@test 'cleans the uv cache when the home directory itself is a symlink' {
+    mv "$HOME" "$work/home.real"
+    ln -s home.real "$HOME"
+    make_caches
+    run bash "$clean" --dry-run --caches
+    [ "$status" -eq 0 ]
+    [[ "$output" == *'Would run: uv cache clean'* ]]
+    [[ "$output" != *'Skipping the uv cache'* ]]
+}
+
 @test 'does not count an empty uv cache' {
     mkdir -p "$HOME/.cache/pip"
     head -c 30000 /dev/zero > "$HOME/.cache/pip/wheel"
